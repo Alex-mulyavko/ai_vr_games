@@ -93,12 +93,190 @@
       #look button {
         padding: 10px 14px;
       }
+      dialog {
+        background: #111730f7;
+        color: #eefaff;
+        border: 1px solid #81ecda66;
+        border-radius: 22px;
+        max-height: 93dvh;
+        width: min(660px, 94vw);
+        padding: 22px;
+      }
+      dialog::backdrop {
+        background: #03091cb5;
+      }
+      dialog h2 {
+        margin: 0;
+        font-size: 23px;
+      }
+      dialog header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      dialog select {
+        padding: 10px 12px;
+        width: 100%;
+        font-size: 13px;
+        margin-top: 6px;
+      }
+      .options,
+      #effects {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin: 14px 0;
+      }
+      .options label {
+        font-size: 13px;
+        color: #aed4df;
+      }
+      .options label:first-child {
+        grid-column: 1/-1;
+      }
+      #effects label {
+        display: flex;
+        align-items: center;
+        padding: 10px;
+        background: #ffffff0b;
+        border-radius: 10px;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      #effects input {
+        accent-color: #60eedc;
+        width: 18px;
+        height: 18px;
+        margin-right: 10px;
+        flex-shrink: 0;
+      }
+      dialog footer {
+        color: #a5c7d6;
+        font-size: 13px;
+      }
+      @media (max-width: 520px) {
+        #effects,
+        .options {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (max-height: 590px) {
+        main {
+          justify-content: flex-start;
+          overflow: auto;
+          padding: 2vw;
+          pointer-events: auto;
+        }
+        h1 {
+          font-size: 42px;
+        }
+      }
+      @media (min-width: 521px) and (max-height: 630px) {
+        dialog {
+          padding: 12px 18px;
+        }
+        dialog header button {
+          padding: 7px 14px;
+        }
+        .options,
+        #effects {
+          gap: 5px;
+          margin: 6px 0;
+        }
+        .options select {
+          margin: 2px 0;
+          padding: 6px;
+        }
+        #effects label {
+          padding: 6px;
+        }
+        dialog footer {
+          font-size: 12px;
+        }
+      }
+      #mixer {
+        max-width: 420px;
+      }
+      #mixer label {
+        display: block;
+        margin: 20px 0;
+      }
+      #mixer input {
+        display: block;
+        width: 100%;
+        margin: 12px 0;
+        accent-color: #80ffeb;
+      }
+      #mixer output {
+        float: right;
+        color: #80ffeb;
+      }
+      #mixer a {
+        color: #80ffeb;
+      }
     </style>
   </head>
   <body>
+    <dialog id="graphics" aria-labelledby="gfxTitle">
+      <header>
+        <h2 id="gfxTitle">Графика</h2>
+        <button>Готово</button>
+      </header>
+      <div class="options">
+        <label>Профиль<select id="preset"></select></label
+        ><label
+          >Разрешение<select id="quality" aria-label="Качество">
+            <option value=".85">Экономное</option>
+            <option selected value="1">Стандартное</option>
+            <option value="1.15">Высокое</option>
+          </select> </label
+        ><label
+          >Тени<select id="shadows" aria-label="Динамические тени">
+            <option value="0">Без динамических теней</option>
+            <option selected value="1024">Тени · 1K</option>
+            <option value="2048">Тени · 2K</option>
+          </select></label
+        >
+      </div>
+      <div id="effects"></div>
+      <footer>
+        Настройки сохраняются сразу. Если в шлеме падает частота кадров,
+        выберите Performance или отключите отражения.
+      </footer>
+    </dialog>
+    <dialog id="mixer" aria-labelledby="mix-title">
+      <header>
+        <h2 id="mix-title">Громкость</h2>
+        <button>Готово</button>
+      </header>
+      <label
+        >Ветер <output></output
+        ><input type="range" id="volume-wind" min="0" max="100"
+      /></label>
+      <label
+        >Вагонетка <output></output
+        ><input type="range" id="volume-cart" min="0" max="100"
+      /></label>
+      <label
+        >Звуки природы <output></output
+        ><input type="range" id="volume-nature" min="0" max="100"
+      /></label>
+      <footer>
+        Настройки сохраняются сразу.
+        <a href="./audio/credits.txt" target="_blank" rel="noopener"
+          >Авторы записей</a
+        >
+      </footer>
+    </dialog>
     <main>
       <small>01 &nbsp; / &nbsp; ORBITAL RAIL</small>
       <h1>ASTRA</h1>
+      <label
+        >Карта &nbsp;<select id="biome">
+          <option value="valley">Солнечная долина</option>
+          <option value="polar">Полярный архипелаг</option>
+        </select></label
+      >
       <p id="info"></p>
       <div id="modes"></div>
       <div>
@@ -106,12 +284,10 @@
         <button id="go">Поехать на экране</button>
       </div>
       <div>
-        <button id="sound">Звук включён</button>
-        <select id="quality" aria-label="Качество">
-          <option value=".85">Экономное</option>
-          <option selected value="1">Стандартное</option>
-          <option value="1.15">Высокое</option>
-        </select>
+        <button data-mixer>Громкость</button
+        ><button id="sound">Звук включён</button>
+        <button data-supports>Опоры включены</button>
+        <button id="settings">Графика</button>
       </div>
       <p id="note">
         Играйте сидя. В шлеме нажмите курок для старта или паузы, боковую кнопку
@@ -124,8 +300,11 @@
       ><span hidden>Зажмите левую кнопку и двигайте мышью</span>
     </div>
     <aside hidden>
-      <button id="pause">Пауза</button> <button id="menu">В меню</button>
+      <button id="pause">Пауза</button> <button id="menu">В меню</button
+      ><button data-mixer>Громкость</button>
+      <button data-supports>Опоры включены</button>
     </aside>
-    <script type="module" src="/main.ts"></script>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
+

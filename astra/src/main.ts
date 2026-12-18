@@ -1,9 +1,14 @@
-﻿import { mouseLook } from "./mouse";
+﻿import { snowfall } from "./environment/ice";
+import { polar } from "./environment/biome";
+import { graphics } from "./rendering/graphics";
+import { trim, flock, accelerators } from "./environment/extras";
+import { waterEffects } from "./environment/waterEffects";
+import { mouseLook } from "./input/mouse";
 import * as T from "three";
-import { Ride, modes } from "./ride";
-import { cockpit, gates, outposts } from "./details";
-import { soundscape } from "./audio";
-import { landscape, rails } from "./world";
+import { Ride, modes } from "./ride/ride";
+import { cockpit, gates } from "./ride/details";
+import { soundscape, mixerControls } from "./audio/audio";
+import { landscape, rails } from "./ride/world";
 const el = (id: string) => document.getElementById(id)!;
 const main = document.querySelector("main")!,
   aside = document.querySelector("aside")!;
@@ -16,13 +21,21 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(72, 1, 0.045, 1800);
 const cart = new T.Group(),
   head = new T.Group();
+cart.name = "vehicle";
 scene.add(cart);
 cart.add(head);
 head.add(camera);
 head.position.y = 1.44;
-landscape(scene);
-outposts(scene);
+const { water, lighting, passage, applyLandscape, altitude } = landscape(scene);
+
+const snow = polar ? snowfall(scene) : null;
 const dashboard = cockpit(cart);
+const cabin = trim(cart),
+  birds = flock(scene);
+let timeInMotion = 0;
+let magnets: (time: number) => void;
+const updateSpray = waterEffects(cart, camera);
+lighting.prepare(scene);
 let fps = 0,
   elapsed = 0,
   frames = 0;
@@ -44,6 +57,30 @@ const panel = new T.Mesh(
 );
 panel.position.set(0, 1.49, -1.85);
 cart.add(panel);
+let showSupports = true,
+  supportPressed = false;
+try {
+  showSupports = localStorage.getItem("astra.supports") !== "off";
+} catch {}
+const controls =
+  document.querySelectorAll<HTMLButtonElement>("[data-supports]");
+function syncSupports() {
+  lighting.invalidate();
+  road.getObjectByName("supports")!.visible = showSupports;
+  controls.forEach((button) => {
+    button.textContent = showSupports ? "Опоры включены" : "Опоры скрыты";
+    button.setAttribute("aria-pressed", String(showSupports));
+  });
+}
+function toggleSupports() {
+  showSupports = !showSupports;
+  syncSupports();
+  try {
+    localStorage.setItem("astra.supports", showSupports ? "on" : "off");
+  } catch {}
+  if (vr && !running) status();
+}
+controls.forEach((button) => (button.onclick = toggleSupports));
 function status() {
   if (!running) audio?.stop();
   main.hidden = vr || running || ride.s > 0;
@@ -72,7 +109,12 @@ function status() {
   ctx.fillText(
     "Боковая кнопка  ·  Центрировать     /     B или Y  ·  Меню",
     512,
-    253,
+    238,
+  );
+  ctx.fillText(
+    "A / X  ·  " + (showSupports ? "Скрыть опоры" : "Показать опоры"),
+    512,
+    288,
   );
   map.needsUpdate = true;
 }
@@ -86,14 +128,25 @@ function choose(i: number) {
     }
   });
   ride = new Ride(i);
+  passage.visible = i === 2;
   road = rails(ride.path);
   gates(road, ride.path);
+  magnets = accelerators(road, ride.path);
+  magnets(timeInMotion);
+  lighting.prepare(road);
+  syncSupports();
   scene.add(road);
-  el("info").textContent = [
-    "Плавные повороты и невысокие спуски · 2:53",
-    "Высокий подъём и крутой спуск · 2:45",
-    "Вертикальная петля и резкие повороты · 2:37",
-  ][i];
+  el("info").textContent = polar
+    ? [
+        "Ледяные бухты · 2:05",
+        "Северные перевалы · 1:42",
+        "Ледниковый разлом · 2:13",
+      ][i]
+    : [
+        "Плавные повороты и невысокие спуски · 2:06",
+        "Крутой спуск и S-повороты · 1:43",
+        "5 петель, 2 спиральных тоннеля и водопад · 2:07",
+      ][i];
   Array.from(el("modes").children).forEach((b, j) =>
     b.classList.toggle("active", j === i),
   );
@@ -108,13 +161,32 @@ modes.forEach((name, i) => {
 
 let audio: ReturnType<typeof soundscape> | undefined,
   mute = false;
-choose(0);
+const mix = mixerControls((levels) => audio?.setMix(levels));
+
+const picker = el("biome") as HTMLSelectElement;
+picker.value = polar ? "polar" : "valley";
+picker.onchange = () => {
+  const url = new URL(location.href);
+  url.searchParams.set("map", picker.value);
+  url.searchParams.set("ride", String(ride.path.mode));
+  location.assign(url);
+};
+const selected = Number(new URLSearchParams(location.search).get("ride"));
+choose(modes[selected] ? selected : 0);
 function initAudio() {
-  audio ??= soundscape();
+  if (!audio) {
+    audio = soundscape();
+    audio.setMix(mix);
+    audio.ready.catch((e) => {
+      console.error(e);
+      el("note").textContent = "Не удалось загрузить записи природы.";
+    });
+  }
   void audio.resume();
 }
 el("sound").onclick = () => {
   mute = !mute;
+  if (mute) audio?.stop();
   el("sound").textContent = mute ? "Звук выключен" : "Звук включён";
 };
 function toggle() {
@@ -138,7 +210,12 @@ function reset() {
 el("go").onclick = el("pause").onclick = toggle;
 el("menu").onclick = reset;
 window.onkeydown = (e) => {
-  if (!vr && e.code === "Space" && !e.repeat) {
+  if (
+    !vr &&
+    !document.querySelector("dialog[open]") &&
+    e.code === "Space" &&
+    !e.repeat
+  ) {
     e.preventDefault();
     toggle();
   }
@@ -154,8 +231,17 @@ function resize() {
 window.onresize = () => {
   if (!vr) resize();
 };
-el("quality").onchange = resize;
-resize();
+graphics(() => {
+  resize();
+  lighting.setQuality(
+    renderer,
+    Number((el("shadows") as HTMLSelectElement).value),
+  );
+  applyLandscape();
+  cabin();
+  magnets(timeInMotion);
+  lighting.invalidate();
+});
 const enter = el("vr") as HTMLButtonElement;
 async function check() {
   const ok = await navigator.xr
@@ -207,13 +293,20 @@ renderer.setAnimationLoop((time, frame) => {
       head.position.y += 1.44;
       calibrate = false;
     }
+    const pressed = Array.from(frame.session.inputSources).some(
+      (source) => source.gamepad?.buttons[4]?.pressed,
+    );
+    if (pressed && !supportPressed) toggleSupports();
+    supportPressed = pressed;
     for (const source of frame.session.inputSources)
       if (source.gamepad?.buttons[5]?.pressed) {
         void frame.session.end();
         return;
       }
   }
+  if (running || !main.hidden) water(dt);
   if (running) {
+    timeInMotion += dt;
     for (let d = dt; d > 0; d -= 1 / 90) ride.advance(Math.min(d, 1 / 90));
     if (ride.s === ride.path.length) {
       running = false;
@@ -221,6 +314,7 @@ renderer.setAnimationLoop((time, frame) => {
     }
   }
   const { p, q, t } = ride.path.at(ride.s);
+  snow?.(running || !main.hidden ? dt : 0, p, t, ride.path.mode);
   cart.position.copy(p);
   cart.quaternion.copy(q);
   if (!vr && !main.hidden) {
@@ -230,7 +324,7 @@ renderer.setAnimationLoop((time, frame) => {
     camera.position.set(0, 0, 0);
     look.apply(camera);
   }
-  if (running && !mute) audio?.update(ride.s, ride.v, t);
+  if (running && !mute) audio?.update(ride.s, ride.v, t, ride.path.mode, p.y);
   frames++;
   if (time - elapsed >= 500) {
     fps = (1000 * frames) / (time - elapsed);
@@ -238,5 +332,10 @@ renderer.setAnimationLoop((time, frame) => {
     elapsed = time;
   }
   dashboard(ride, time, fps);
+  updateSpray(ride, t, vr);
+  magnets(timeInMotion);
+  birds(timeInMotion);
+  altitude(p.y);
+  lighting.update(p, q, t, ride.path.mode);
   renderer.render(scene, camera);
 });

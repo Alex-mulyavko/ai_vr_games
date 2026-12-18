@@ -1,6 +1,10 @@
-﻿import * as T from "three";
+import { polar } from "../environment/biome";
+import { glaciers } from "../environment/ice";
+import { spiralTunnels } from "./tunnels";
+import { steelwork } from "./steel";
+import * as T from "three";
 import type { Ride } from "./ride";
-const V = T.Vector3;
+
 export function box(
   parent: T.Object3D,
   c: number,
@@ -19,7 +23,7 @@ export function box(
   parent.add(m);
   return m;
 }
-export { landscape } from "./landscape";
+export { landscape } from "../environment/landscape";
 export function rails({ length, at, mode }: Ride["path"]) {
   const group = new T.Group();
   const metal = new T.MeshStandardMaterial({ color: 0x203251 });
@@ -37,7 +41,6 @@ export function rails({ length, at, mode }: Ride["path"]) {
         w: number,
         h: number,
         d: number,
-        vertical?: boolean,
       ) => void,
     ) => void,
   ) {
@@ -49,14 +52,9 @@ export function rails({ length, at, mode }: Ride["path"]) {
     let i = 0;
     for (let s = 0; s < length; s += step) {
       const { p, q } = at(s);
-      draw(s, (x, y, z, w, h, d, vertical) => {
+      draw(s, (x, y, z, w, h, d) => {
         obj.position.set(x, y, z).applyQuaternion(q).add(p);
         obj.quaternion.copy(q);
-        if (vertical) {
-          obj.quaternion.identity();
-          h = obj.position.y + 14;
-          obj.position.y -= h / 2;
-        }
         obj.scale.set(w, h, d);
         obj.updateMatrix();
         mesh.setMatrixAt(i++, obj.matrix);
@@ -65,27 +63,23 @@ export function rails({ length, at, mode }: Ride["path"]) {
     mesh.count = i;
     group.add(mesh);
   }
-  batch(0.85, metal, (_, add) => {
-    for (const x of [-0.67, 0.67]) add(x, 0, 0, 0.16, 0.2, 0.93);
-    add(0, -0.18, 0, 1.92, 0.19, 0.24);
-  });
-  batch(1, neon, (_, add) => {
-    for (const x of [-0.67, 0.67]) add(x, 0.1, 0, 0.075, 0.024, 1.08);
-  });
-  batch(13, metal, (s, add) => {
-    if (mode !== 2 || Math.abs(at(s).t - 0.504) > 0.05)
-      add(0, -0.25, 0, 0.72, 1, 0.72, true);
-  });
+  if (polar) glaciers(group, { length, at, mode });
+  steelwork(group, { length, at, mode });
+  if (mode === 2) spiralTunnels(group);
   batch(4, neon, (s, add) => {
     const t = at(s).t;
-    if ((t > 0.68 && t < 0.75) || s < 15 || s > length - 12) {
+    if (
+      (!polar && mode !== 2 && t > 0.68 && t < 0.75) ||
+      s < 15 ||
+      s > length - 12
+    ) {
       for (const x of [-2.5, 2.5]) add(x, 2, 0, 0.1, 5, 0.12);
       add(0, 4.5, 0, 5, 0.13, 0.12);
     }
   });
   batch(1, metal, (s, add) => {
     const t = at(s).t;
-    if (t > 0.68 && t < 0.75) {
+    if (!polar && mode !== 2 && t > 0.68 && t < 0.75) {
       for (const x of [-2.7, 2.7]) add(x, 2, 0, 0.26, 5.5, 1.35);
       add(0, 4.75, 0, 5.6, 0.32, 1.35);
       add(0, -0.53, 0, 5.6, 0.22, 1.35);

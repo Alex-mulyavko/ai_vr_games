@@ -1,0 +1,13 @@
+﻿Astra — записи природы
+
+birds.ogg — Birds, kvgarlic
+wind.ogg — Wind, felix.blume
+stream.ogg — Stream, gluckose
+Первые две записи подготовил Porrumentzio. Все три распространяются по CC0.
+https://github.com/rafaelmardojai/blanket/blob/master/SOUNDS_LICENSING.md
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Welling_rivulet_in_the_woods.ogg — stephan, pdsounds.org, общественное достояние.
+https://commons.wikimedia.org/wiki/File:Welling_rivulet_in_the_woods.ogg
+
+В Astra использованы укороченные записи с частотой 32 кГц и плавной склейкой при повторении.

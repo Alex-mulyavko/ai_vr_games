@@ -1,10 +1,17 @@
-﻿import * as T from "three";
+﻿import { extreme } from "./extreme";
+import { fittings } from "./steel";
+import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Ride } from "./ride";
 
 export function cockpit(cart: T.Group) {
+  fittings(cart);
   const dark = new T.MeshStandardMaterial({ color: 0x18283f, metalness: 0.35 });
-  const amber = new T.MeshStandardMaterial({ color: 0xff722c });
+  const amber = new T.MeshStandardMaterial({
+    color: 0xea5d14,
+    metalness: 0.41,
+    roughness: 0.31,
+  });
   function shell(
     w: number,
     h: number,
@@ -25,9 +32,12 @@ export function cockpit(cart: T.Group) {
     shell(0.18, 0.59, 1.95, 0.71 * side, 0.57, 0);
     shell(0.19, 0.09, 1.89, 0.71 * side, 0.86, 0, amber);
     shell(0.09, 0.47, 0.11, 0.48 * side, 0.77, -0.62).rotation.x = -0.24;
-    shell(0.27, 0.105, 0.12, 0.44 * side, 1, -0.67, amber);
+    shell(0.14, 0.42, 0.68, 0.39 * side, 0.49, 0.15);
   }
-  shell(1.19, 0.09, 0.095, 0, 1, -0.67);
+  const seat = new T.MeshStandardMaterial({ color: 0x242b36, roughness: 0.9 });
+  shell(0.72, 0.18, 0.73, 0, 0.4, 0.14, seat);
+  shell(0.76, 0.93, 0.19, 0, 0.89, 0.52, seat).rotation.x = 0.14;
+  shell(0.48, 0.26, 0.19, 0, 1.42, 0.58, seat);
   shell(0.48, 0.193, 0.09, 0, 1.015, -0.647).rotation.x = -0.38;
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -72,76 +82,15 @@ export function cockpit(cart: T.Group) {
   };
 }
 
-export function outposts(scene: T.Scene) {
-  const obj = new T.Object3D();
-  const stone = new T.MeshStandardMaterial({
-    color: 0x665281,
-    flatShading: true,
-  });
-  const hull = new T.MeshStandardMaterial({
-    color: 0xb0bed6,
-    flatShading: true,
-  });
-  const glow = new T.MeshBasicMaterial({ color: 0xffbd70 });
-  function repeat(
-    geo: T.BufferGeometry,
-    mat: T.Material,
-    n: number,
-    place: (j: number) => void,
-  ) {
-    const mesh = new T.InstancedMesh(geo, mat, 18 * n);
-    for (let i = 0; i < 18; i++) {
-      const a = (i * 2 * Math.PI) / 18,
-        r = i % 2 ? 167 : 327;
-      const scale = 0.68 + 0.29 * Math.cos(i * 5);
-      for (let j = 0; j < n; j++) {
-        obj.position.set(0, 0, 0);
-        obj.scale.setScalar(1);
-        obj.rotation.set(0, a, 0);
-        place(j);
-        obj.position
-          .multiplyScalar(scale)
-          .add(
-            new T.Vector3(
-              r * Math.cos(a),
-              73 + 38 * Math.cos(3 * a),
-              -r * Math.sin(a),
-            ),
-          );
-        obj.scale.multiplyScalar(scale);
-        obj.updateMatrix();
-        mesh.setMatrixAt(i * n + j, obj.matrix);
-      }
-    }
-    scene.add(mesh);
-  }
-  repeat(
-    new T.CylinderGeometry(20, 3, 33, 8),
-    stone,
-    1,
-    () => (obj.position.y = -17),
-  );
-  repeat(new T.CylinderGeometry(21, 21, 2, 16), hull, 1, () => {});
-  repeat(new T.CylinderGeometry(21.1, 21.1, 0.56, 16), glow, 1, () => {});
-  repeat(new T.CylinderGeometry(3, 5, 1, 6), hull, 5, (j) => {
-    obj.position.set(10 * Math.sin(j * 2.4), 0, 10 * Math.cos(j * 2.4));
-    obj.scale.y = 11 + j * 6;
-    obj.position.y = obj.scale.y / 2;
-  });
-  repeat(new T.CylinderGeometry(3.1, 3.1, 0.9, 6), glow, 5, (j) =>
-    obj.position.set(
-      10 * Math.sin(j * 2.4),
-      11 + j * 6,
-      10 * Math.cos(j * 2.4),
-    ),
-  );
-}
-
 export function gates(group: T.Group, path: Ride["path"]) {
   const frames = [];
   for (let s = 36; s < path.length; s += 19) {
     const { p, q, t } = path.at(s);
-    if ((t > 0.195 && t < 0.31) || (t > 0.76 && t < 0.85) || t < 0.065) {
+    if (
+      path.mode === 2
+        ? extreme(t).boost
+        : (t > 0.195 && t < 0.31) || (t > 0.76 && t < 0.85) || t < 0.065
+    ) {
       frames.push(
         new T.Matrix4().compose(
           p.add(new T.Vector3(0, 1.55, 0).applyQuaternion(q)),

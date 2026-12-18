@@ -7,5 +7,5 @@
     "allowImportingTsExtensions": true,
     "types": ["vite/client", "webxr", "node", "@webgpu/types"]
   },
-  "include": ["*.ts"]
+  "include": ["src/**/*.ts", "vite.config.ts"]
 }
