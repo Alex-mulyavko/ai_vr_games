@@ -1,0 +1,131 @@
+﻿<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ASTRA • Orbital Rail</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #100d28;
+        color: white;
+        font: 16px system-ui;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+      }
+      main {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: flex-start;
+        padding: 6vw;
+        background: linear-gradient(90deg, #0c0a22ed, transparent 80%);
+        pointer-events: none;
+      }
+      h1 {
+        font-size: clamp(56px, 10vw, 156px);
+        letter-spacing: 0.09em;
+        margin: 0;
+        line-height: 1.1;
+      }
+      small {
+        letter-spacing: 0.23em;
+        color: #82fff5;
+      }
+      p {
+        max-width: 440px;
+        line-height: 1.6;
+      }
+      button,
+      select {
+        pointer-events: auto;
+        border: 1px solid #ffffff66;
+        border-radius: 28px;
+        padding: 13px 19px;
+        color: white;
+        background: #161733df;
+        font: bold 14px system-ui;
+        cursor: pointer;
+        margin: 4px 0;
+      }
+      button:hover,
+      button.active,
+      #vr {
+        color: #09142a;
+        background: #87fff0;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      #note {
+        font-size: 13px;
+        color: #ddd;
+      }
+      aside {
+        position: fixed;
+        bottom: 18px;
+        left: 5vw;
+      }
+      [hidden] {
+        display: none;
+      }
+      #look {
+        position: fixed;
+        right: 3vw;
+        top: 12px;
+        text-align: right;
+      }
+      #look span:not([hidden]) {
+        display: block;
+        background: #10132bdb;
+        border-radius: 12px;
+        padding: 7px 12px;
+        font-size: 13px;
+      }
+      #look button {
+        padding: 10px 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <small>01 &nbsp; / &nbsp; ORBITAL RAIL</small>
+      <h1>ASTRA</h1>
+      <p id="info"></p>
+      <div id="modes"></div>
+      <div>
+        <button id="vr" disabled>Проверка VR…</button>
+        <button id="go">Поехать на экране</button>
+      </div>
+      <div>
+        <button id="sound">Звук включён</button>
+        <select id="quality" aria-label="Качество">
+          <option value=".85">Экономное</option>
+          <option selected value="1">Стандартное</option>
+          <option value="1.15">Высокое</option>
+        </select>
+      </div>
+      <p id="note">
+        Играйте сидя. В шлеме нажмите курок для старта или паузы, боковую кнопку
+        для калибровки.
+      </p>
+    </main>
+    <div id="look" hidden>
+      <button aria-pressed="false">Обзор мышью · M</button>
+      <button hidden>Вперёд · R</button
+      ><span hidden>Зажмите левую кнопку и двигайте мышью</span>
+    </div>
+    <aside hidden>
+      <button id="pause">Пауза</button> <button id="menu">В меню</button>
+    </aside>
+    <script type="module" src="/main.ts"></script>
+  </body>
+</html>
