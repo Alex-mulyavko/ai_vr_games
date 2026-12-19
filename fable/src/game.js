@@ -120,7 +120,6 @@ export function createGame({ scene, camera, renderer, settings }) {
       cart.setLights(Math.max(env.preset.night, (env.preset.rain || 0) > 0 ? 0.4 : 0), tunnelGlow);
 
       env.update(dt, time, frame.pos);
-      env.setWake(effects.wake);
       scenery.update(dt, time);
       extras.update(dt, time);
       shadows.updateCart(frame.pos, frame.tan, !settings.shadows);

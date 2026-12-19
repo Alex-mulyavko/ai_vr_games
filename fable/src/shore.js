@@ -1,15 +1,15 @@
-// Берег: галька и валуны у кромки воды, рогоз на мелководье, кувшинки,
-// коряги на песке и деревянный причал на озере.
+// Берега реки: галька и валуны у кромки воды, рогоз на мелководье,
+// кувшинки в заводях и коряги на песке.
 
 import * as THREE from 'three';
-import { box, cyl, merge, paint, rng } from './geo.js';
+import { paint, rng } from './geo.js';
 import { jitter, shade, build, swayMaterial, chunked } from './vegetation.js';
-import { groundHeight, riverZ, LAKE, WATER_Y } from './terrain.js';
+import { groundHeight, riverZ, WATER_Y } from './terrain.js';
 
-const PEBBLES = 900;
+const PEBBLES = 700;
 const STONES = 110;
-const CATTAILS = 420;
-const PADS = 240;
+const CATTAILS = 320;
+const PADS = 120;
 const BLOSSOMS = 50;
 const DRIFTWOOD = 50;
 
@@ -96,17 +96,11 @@ export function createShore(track, blocked, timeUniform) {
       for (let dz = -1; dz <= 1; dz++) taken.add(key(p.x + dx * CELL, p.z + dz * CELL));
   }
 
-  /** Случайная точка там, где может быть берег: озеро, река, окрестности трассы. */
+  /** Случайная точка там, где может быть берег: вдоль реки и рядом с трассой. */
   function candidate() {
-    const r = rand();
-    if (r < 0.5) {
-      const a = rand() * Math.PI * 2;
-      const e = 0.68 + rand() * 0.78;
-      return [LAKE.x + Math.cos(a) * LAKE.rx * e, LAKE.z + Math.sin(a) * LAKE.rz * e];
-    }
-    if (r < 0.82) {
-      const x = -62 + rand() * 250;
-      return [x, riverZ(x) + (rand() < 0.5 ? -1 : 1) * (1 + rand() * 12)];
+    if (rand() < 0.85) {
+      const x = -72 + rand() * 260;
+      return [x, riverZ(x) + (rand() < 0.5 ? -1 : 1) * (0.5 + rand() * 12)];
     }
     const p = track.pos[Math.floor(rand() * track.n)];
     const a = rand() * Math.PI * 2;
@@ -206,35 +200,6 @@ export function createShore(track, blocked, timeUniform) {
     return { x, y: h + 0.07, z, sx: 1.1 + rand() * 2.2, sy: 0.8 + rand() * 0.7, sz: 0.8 + rand() * 0.7, ry: rand() * 6.28, rz: (rand() - 0.5) * 0.15, tint: [b, b * 0.97, b * 0.9] };
   });
   instanced(logGeo, solid, logs);
-
-  // причал на южном берегу озера: от кромки воды в сторону середины
-  {
-    const px = LAKE.x + 13;
-    let z = LAKE.z + LAKE.rz + 8;
-    while (z > LAKE.z && groundHeight(px, z) > WATER_Y - 0.15) z -= 0.5; // ищем кромку
-    const z0 = z + 2.5; // начало — на берегу
-    const LEN = 13;
-    const deck = WATER_Y + 0.6;
-    const WOOD = 0xb9976a;
-    const DARK = 0x6e5638;
-    const parts = [];
-    for (let k = 0; k < LEN / 0.42; k++) {
-      parts.push(box(1.7, 0.06, 0.36, k % 3 ? WOOD : 0xa8885e, px, deck, z0 - 0.2 - k * 0.42));
-    }
-    parts.push(box(0.1, 0.14, LEN, DARK, px - 0.75, deck - 0.1, z0 - LEN / 2));
-    parts.push(box(0.1, 0.14, LEN, DARK, px + 0.75, deck - 0.1, z0 - LEN / 2));
-    for (let k = 0; k <= 4; k++) {
-      const pz = z0 - 0.4 - (k / 4) * (LEN - 0.8);
-      for (const side of [-1, 1]) parts.push(cyl(0.09, 0.1, 3.2, 6, DARK, px + side * 0.85, deck - 1.0 + (k === 4 ? 0.45 : 0), pz));
-    }
-    // швартовые тумбы и лесенка на конце
-    parts.push(cyl(0.09, 0.09, 0.35, 6, 0x33363b, px - 0.6, deck + 0.2, z0 - LEN + 1.6));
-    parts.push(cyl(0.09, 0.09, 0.35, 6, 0x33363b, px + 0.6, deck + 0.2, z0 - LEN + 4.5));
-    parts.push(box(0.05, 1.3, 0.05, DARK, px - 0.25, deck - 0.5, z0 - LEN - 0.05), box(0.05, 1.3, 0.05, DARK, px + 0.25, deck - 0.5, z0 - LEN - 0.05));
-    for (let k = 0; k < 3; k++) parts.push(box(0.5, 0.04, 0.05, DARK, px, deck - 0.2 - k * 0.35, z0 - LEN - 0.05));
-    const pier = new THREE.Mesh(merge(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
-    group.add(pier);
-  }
 
   group.userData.chunks = chunks;
   group.userData.counts = { stones: stones.length, cattails: reeds.length, pads: pads.length, logs: logs.length };

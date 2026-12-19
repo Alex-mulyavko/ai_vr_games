@@ -357,20 +357,16 @@ export function createEffects(scene, track, cart, camera, scenery) {
   const p = new THREE.Vector3();
   const vel = new THREE.Vector3();
   const size = new THREE.Vector2();
-  let mistAcc = 0;
   let fireworks = 0; // сколько секунд ещё идёт салют
   let fireworkTimer = 0;
   let wasBrake = false;
   let lastS = 0;
-  let wakeTimer = 0;
-  const wake = []; // { x, z, age } — следы на воде
   const events = { pops: 0 }; // счётчики для звука
   const R = Math.random;
 
   return {
     vignette,
     events,
-    wake,
     update(dt, ride, frame, renderer, settings, env) {
       // размер точек зависит от высоты кадра (в шлеме — высота одного глаза)
       if (renderer.xr.isPresenting) {
@@ -384,7 +380,6 @@ export function createEffects(scene, track, cart, camera, scenery) {
       const running = ride.state === 'running';
       const { pos, tan, up, right } = frame;
       const inTunnel = running && track.inRegion('tunnel', ride.s);
-      const inSkim = running && track.inRegion('skim', ride.s) && pos.y < WATER_Y + 3.2;
 
       // искры из-под колёс на тормозах
       if (ride.braking) {
@@ -408,37 +403,6 @@ export function createEffects(scene, track, cart, camera, scenery) {
             { life: 0.3 + R() * 0.25, size: 0.09, gravity: 3, r: 0.45, g: 0.75, b: 1 });
         }
       }
-      // брызги и следы при проходе над водой
-      if (inSkim) {
-        for (let k = 0; k < 7; k++) {
-          const side = R() < 0.5 ? -1 : 1;
-          p.copy(pos).addScaledVector(right, side * (0.9 + R() * 0.5)).addScaledVector(tan, -1 - R() * 2.5);
-          const out = 2.5 + R() * 4.5;
-          particles.emit(p.x, WATER_Y + 0.1, p.z,
-            tan.x * v * 0.45 + right.x * side * out, 3.5 + R() * 5, tan.z * v * 0.45 + right.z * side * out,
-            { life: 0.7 + R() * 0.6, size: 0.3 + R() * 0.3, grow: 0.5, drag: 0.6, alpha: 0.8, r: 0.9, g: 0.96, b: 1 });
-        }
-        wakeTimer -= dt;
-        if (wakeTimer <= 0) {
-          wakeTimer = 0.14;
-          wake.push({ x: pos.x - tan.x * 2, z: pos.z - tan.z * 2, age: 0 });
-          if (wake.length > 6) wake.shift();
-          droplets.splash(0.12);
-        }
-      }
-      for (const w of wake) w.age += dt;
-      while (wake.length && wake[0].age > 5) wake.shift();
-
-      // водяная пыль у подножия водопада
-      mistAcc += dt * 26;
-      while (mistAcc > 1) {
-        mistAcc -= 1;
-        const f = scenery.fall;
-        particles.emit(f.x + (R() - 0.5) * 4.5, WATER_Y + 0.2, f.z + 1 + R() * 1.5,
-          (R() - 0.5) * 1.5, 1 + R() * 1.6, 0.4 + R() * 1.4,
-          { life: 1.4 + R() * 0.9, size: 0.8, grow: 2.2, gravity: 0.5, drag: 0.5, alpha: 0.35, r: 1, g: 1, b: 1 });
-      }
-
       // тоннель: клубы тумана впереди; на выезде — водяная завеса и капли на «стекле»
       if (inTunnel) {
         for (let k = 0; k < 2; k++) {
@@ -459,7 +423,7 @@ export function createEffects(scene, track, cart, camera, scenery) {
       lastS = ride.s;
 
       // пыль в каньоне и листья из-под поезда у земли
-      if (running && v > 12 && !inTunnel && !inSkim) {
+      if (running && v > 12 && !inTunnel) {
         const ground = groundHeight(pos.x, pos.z);
         const height = pos.y - ground;
         if (height < 7 && ground > WATER_Y + 0.3) {

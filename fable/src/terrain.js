@@ -1,6 +1,7 @@
 // Ландшафт. Высоты считаются один раз на сетке; землю под трассой сетка
-// «подрезает», чтобы рельсы нигде не уходили в грунт. У воды (озеро, река)
+// «подрезает», чтобы рельсы нигде не уходили в грунт. Вдоль реки
 // поверх грубой сетки лежат подробные участки — берег получается гладким.
+// Стоячей воды нет: вся долина лежит выше уровня воды, кроме русла реки.
 // Все модули спрашивают высоту через groundHeight(): она совпадает с видимой
 // поверхностью.
 
@@ -12,8 +13,7 @@ export const TERRAIN_SEG = 176;
 const CELL = TERRAIN_SIZE / TERRAIN_SEG;
 const FINE = 4; // во сколько раз подробные участки мельче грубой сетки
 
-/** Озеро: его центр ставится под участком трассы, проходящим над водой. */
-export const LAKE = { x: -86, z: -64, rx: 37, rz: 22 };
+const RIVER_START = -70; // здесь река выходит на поверхность
 
 const TRACK_CLEARANCE = 2.6; // рельсы минимум на столько выше грунта
 const CARVE_FLAT = 11.5; // ширина полки под трассой, м
@@ -24,16 +24,9 @@ function smoothstep(a, b, x) {
   return t * t * (3 - 2 * t);
 }
 
-/** Где начинается река (у восточного берега озера). */
-function riverStart() {
-  return LAKE.x + LAKE.rx * 0.75;
-}
-
-/** Осевая линия реки: z как функция x. Вытекает из озера и уходит на восток. */
+/** Осевая линия реки: z как функция x. Течёт на восток и уходит ущельем сквозь горы. */
 export function riverZ(x) {
-  const meander = -46 + 9 * Math.sin(x * 0.045);
-  const k = smoothstep(riverStart(), riverStart() + 55, x);
-  return LAKE.z + 8 + (meander - LAKE.z - 8) * k;
+  return -46 + 9 * Math.sin(x * 0.045);
 }
 
 /** Рельеф без учёта трассы. */
@@ -42,8 +35,8 @@ export function baseHeight(x, z) {
     1.6 * Math.sin(x * 0.031 + 0.5) * Math.cos(z * 0.027 - 1) +
     0.9 * Math.sin(x * 0.07 + z * 0.05 + 2) +
     0.4 * Math.sin(x * 0.17 - z * 0.13);
-  // держим долину чуть выше воды, чтобы озёра были только там, где задумано
-  h = 0.9 + h * 0.75;
+  // вся долина выше уровня воды: ни озёр, ни случайных прудов
+  h = 1.5 + h * 0.75;
 
   const d = Math.hypot(x - WORLD_CX, z - WORLD_CZ);
   const m = smoothstep(215, 460, d);
@@ -55,17 +48,13 @@ export function baseHeight(x, z) {
         8 * Math.sin(x * 0.037 + z * 0.029));
   }
 
-  // озеро: неровный берег с заливами
-  const wobble = 1 + 0.1 * Math.sin(Math.atan2(z - LAKE.z, x - LAKE.x) * 5 + 1) + 0.05 * Math.sin(x * 0.4) * Math.cos(z * 0.37);
-  const e = Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) / wobble;
-  if (e < 1.35) h += (-3.4 - h) * smoothstep(1.35, 0.8, e);
-
-  // река: из озера на восток и дальше ущельем сквозь горы
-  if (x > riverStart()) {
+  // река: начинается ручьём, набирает глубину и уходит ущельем сквозь горы
+  if (x > RIVER_START) {
     const width = 1 + 0.25 * Math.sin(x * 0.11);
     const dz = Math.abs(z - riverZ(x)) / width;
     if (dz < 13) {
-      const bed = -2.7 + Math.max(0, h - 4) * 0.25; // в горах дно поднимается
+      const source = smoothstep(RIVER_START, RIVER_START + 45, x); // у истока русло мелкое
+      const bed = h + (-2.7 - h) * source + Math.max(0, h - 4) * 0.25; // в горах дно поднимается
       h = Math.min(h, bed + (h - bed) * smoothstep(3.5, 13, dz));
     }
   }
@@ -146,12 +135,6 @@ export function initTerrain(track) {
   patches = [];
   trackHash = new Map();
   if (track) {
-    if (track.regions.skim) {
-      const [a, b] = track.regions.skim;
-      const mid = track.pos[Math.round((a + b) / 2 / track.ds) % track.n];
-      LAKE.x = mid.x;
-      LAKE.z = mid.z;
-    }
     for (let i = 0; i < track.n; i += 2) {
       const p = track.pos[i];
       const key = Math.floor(p.x / 10) + ':' + Math.floor(p.z / 10);
@@ -172,12 +155,10 @@ export function initTerrain(track) {
   }
   grid = { N, cell: CELL, x0, z0, h };
 
-  // озеро целиком и река там, где она видна с трассы; участки не перекрываются
+  // подробные участки вдоль реки там, где она видна с трассы; участки не перекрываются
   const col = (x) => Math.round((x - x0) / CELL);
   const rowOf = (z) => Math.round((z - z0) / CELL);
-  const lakeEnd = col(LAKE.x + LAKE.rx * 1.45);
-  addPatch(col(LAKE.x - LAKE.rx * 1.45), lakeEnd, rowOf(LAKE.z - LAKE.rz * 1.5), rowOf(LAKE.z + LAKE.rz * 1.5));
-  for (let ix = lakeEnd; ix < col(125); ix += 7) {
+  for (let ix = col(RIVER_START - 6); ix < col(125); ix += 7) {
     let lo = Infinity;
     let hi = -Infinity;
     for (let k = 0; k <= 7; k++) {

@@ -323,7 +323,6 @@ renderer.setAnimationLoop((time) => {
   const running = ride.state === 'running';
   audio.update(dt, ride, {
     tunnel: running && track.inRegion('tunnel', ride.s),
-    skim: running && track.inRegion('skim', ride.s),
   });
   updateHaptics(dt);
   // звук событий: гром приходит чуть позже вспышки, салют хлопает сразу

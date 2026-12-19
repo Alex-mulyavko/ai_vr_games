@@ -1,12 +1,12 @@
 // Тематические детали и события: шахтные порталы тоннеля с водяной завесой
 // на выезде, руины у петель, скала внутри спирали, карусель, канатная дорога,
-// камнепад в каньоне, вспугнутая стая, дымка над озером, лучи света.
+// камнепад в каньоне, вспугнутая стая, дымка над рекой, лучи света.
 
 import * as THREE from 'three';
 import { box, cyl, beam, merge, stripes, place, rng } from './geo.js';
 import { jitter, shade } from './vegetation.js';
 import { detailMaterial } from './materials.js';
-import { groundHeight, LAKE, WATER_Y } from './terrain.js';
+import { groundHeight, riverZ, WATER_Y } from './terrain.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -351,7 +351,7 @@ export function createExtras({ scene, track, env, timeUniform, occluders, lamps 
     });
   }
 
-  // ======================= дымка над озером =======================
+  // ======================= дымка над рекой =======================
   const soft = (() => {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
@@ -373,12 +373,8 @@ export function createExtras({ scene, track, env, timeUniform, occluders, lamps 
     const mist = new THREE.InstancedMesh(geo, mistMat, 7);
     const m = new THREE.Matrix4();
     for (let k = 0; k < 7; k++) {
-      const a = (k / 7) * Math.PI * 2;
-      m.makeScale(58 + rand() * 30, 1, 40 + rand() * 20).setPosition(
-        LAKE.x + Math.cos(a) * LAKE.rx * 0.55 * (k ? 1 : 0),
-        WATER_Y + 0.9 + k * 0.45,
-        LAKE.z + Math.sin(a) * LAKE.rz * 0.6 * (k ? 1 : 0),
-      );
+      const x = -40 + k * 24 + rand() * 8;
+      m.makeScale(46 + rand() * 20, 1, 30 + rand() * 12).setPosition(x, WATER_Y + 1 + (k % 3) * 0.5, riverZ(x));
       mist.setMatrixAt(k, m);
     }
     mist.instanceMatrix.needsUpdate = true;

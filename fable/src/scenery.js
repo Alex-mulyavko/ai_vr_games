@@ -1,11 +1,11 @@
-// Декорации: тоннель, каньон со скальными арками, водопад, деревня с
+// Декорации: тоннель, каньон со скальными арками, деревня с
 // мельницей, парк с колесом обозрения и шатрами, воздушные шары,
-// птицы, лодка, фонари.
+// птицы, фонари.
 
 import * as THREE from 'three';
 import { box, cyl, ball, beam, merge, stripes, place, rng } from './geo.js';
 import { jitter, shade } from './vegetation.js';
-import { groundHeight, LAKE, WATER_Y } from './terrain.js';
+import { groundHeight, WATER_Y } from './terrain.js';
 import { detailMaterial } from './materials.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -130,7 +130,7 @@ export function createScenery(scene, track, env, timeUniform) {
     );
   }
 
-  // ======================= скалы: каньон, арки, утёс водопада =======================
+  // ======================= скалы: каньон и арки =======================
   const boulders = [];
   function boulder(x, y, z, rx, ry, rz, rot, exactAxes) {
     const c = new THREE.Vector3(x, y, z);
@@ -169,31 +169,6 @@ export function createScenery(scene, track, env, timeUniform) {
       boulder(p.x, p.y + 3.75 + ry, p.z, 2.4, ry, 6.4, 0, true);
     }
   }
-  // утёс с водопадом на северном берегу озера
-  const fall = { x: LAKE.x + 5, z: LAKE.z - LAKE.rz - 3, h: 12.5 };
-  {
-    const stack = [
-      [-5, 0, -3, 5.5, 7, 5], [4.5, 0, -3.5, 5, 6.5, 5], [0, 0, -6.5, 6.5, 9, 5.5],
-      [-9, 0, -1, 3.8, 4.5, 3.6], [9, 0, -1.5, 3.6, 4, 3.4],
-      [-3.4, 8.5, -4.5, 3.6, 4.2, 3.4], [3.2, 8.3, -5, 3.8, 4.4, 3.6], [0, 11, -7.5, 4, 3.6, 3.8],
-    ];
-    for (const [dx, dy, dz, rx, ry, rz] of stack) {
-      const x = fall.x + dx;
-      const z = fall.z + dz;
-      const base = Math.max(groundHeight(x, z), WATER_Y - 1);
-      boulder(x, base + dy + ry * 0.45, z, rx, ry, rz, rand() * 6.28);
-    }
-    // камни в воде у самой трассы
-    const [k0, k1] = track.regions.skim;
-    for (const f of [0.12, 0.38, 0.63, 0.88]) {
-      const i = idx(k0 + (k1 - k0) * f);
-      const p = track.pos[i];
-      const side = rand() < 0.5 ? -1 : 1;
-      const r0 = new THREE.Vector3().crossVectors(track.tan[i], UP).normalize();
-      const lat = 4.4 + rand() * 1.5;
-      boulder(p.x + r0.x * side * lat, WATER_Y + 1.2, p.z + r0.z * side * lat, 1.5, 3.4 + rand() * 1.5, 1.5, rand() * 6.28);
-    }
-  }
   {
     const geo = new THREE.IcosahedronGeometry(1, 1);
     jitter(geo, 0.16, 7);
@@ -218,44 +193,6 @@ export function createScenery(scene, track, env, timeUniform) {
     mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
     group.add(mesh);
-  }
-
-  // ======================= водопад =======================
-  const fallUniforms = { time: timeUniform, tint: { value: new THREE.Color(1, 1, 1) } };
-  {
-    const geo = new THREE.PlaneGeometry(4.6, fall.h, 1, 1);
-    const mesh = new THREE.Mesh(
-      geo,
-      new THREE.ShaderMaterial({
-        uniforms: fallUniforms,
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        vertexShader: /* glsl */ `
-          varying vec2 vUv;
-          void main() {
-            vUv = uv;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }`,
-        fragmentShader: /* glsl */ `
-          uniform float time;
-          uniform vec3 tint;
-          varying vec2 vUv;
-          void main() {
-            float x = vUv.x * 14.0;
-            float f = sin(x * 2.3 + sin(vUv.y * 9.0 + time * 6.0) * 1.2) * sin(vUv.y * 24.0 + time * 11.0 + x);
-            f = 0.55 + 0.45 * f;
-            float edge = smoothstep(0.0, 0.2, vUv.x) * (1.0 - smoothstep(0.8, 1.0, vUv.x));
-            vec3 col = mix(vec3(0.5, 0.75, 0.92), vec3(1.0), f) * tint;
-            gl_FragColor = vec4(col, edge * 0.93);
-            #include <colorspace_fragment>
-          }`,
-      }),
-    );
-    mesh.position.set(fall.x, WATER_Y + fall.h / 2 - 0.2, fall.z + 0.6);
-    mesh.rotation.x = -0.1;
-    group.add(mesh);
-    circles.push({ x: fall.x, z: fall.z, r: 12 });
   }
 
   // ======================= деревня и мельница =======================
@@ -515,28 +452,6 @@ export function createScenery(scene, track, env, timeUniform) {
     });
   }
 
-  // ======================= лодка =======================
-  {
-    const boat = new THREE.Mesh(
-      merge([
-        box(3.4, 0.55, 1.2, 0x8a5a35, 0, 0.1, 0),
-        box(1.0, 0.5, 1.0, 0x8a5a35, 1.9, 0.18, 0, 0, Math.PI / 4),
-        box(3.0, 0.08, 1.0, 0xc9a26b, 0, 0.36, 0),
-        cyl(0.05, 0.06, 3.6, 5, 0x4a3524, 0.2, 2.1, 0),
-        box(1.9, 2.6, 0.04, 0xfdfdf6, -0.75, 2.3, 0),
-      ]),
-      new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-    );
-    group.add(boat);
-    const cx = LAKE.x + 12;
-    const cz = LAKE.z - 12;
-    animated.push((dt, t) => {
-      const a = t * 0.1;
-      boat.position.set(cx + Math.cos(a) * 6, WATER_Y + 0.12 + Math.sin(t * 1.3) * 0.05, cz + Math.sin(a) * 4);
-      boat.rotation.set(Math.sin(t * 1.1) * 0.05, -a - Math.PI / 2, Math.sin(t * 0.9) * 0.04);
-    });
-  }
-
   // ======================= свечение фонарей (заменяет bloom в шлеме) =======================
   const halo = { points: null };
   function setLamps(extra) {
@@ -573,12 +488,10 @@ export function createScenery(scene, track, env, timeUniform) {
       halo.points.visible = p.night > 0;
       halo.points.material.opacity = 0.35 + 0.65 * p.night;
     }
-    fallUniforms.tint.value.set(p.night >= 1 ? 0x5a6a90 : p.night > 0 ? 0xffd2b0 : 0xffffff);
   });
 
   return {
     group,
-    fall,
     occluders: circles,
     setLamps,
     blocked(x, z, r = 0) {
