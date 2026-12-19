@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Fable Coaster — VR</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #cfe6fa;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        color: #fff;
+      }
+      canvas {
+        display: block;
+        touch-action: none;
+      }
+      .hidden {
+        display: none !important;
+      }
+      #overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding: 0 16px 4vh;
+        pointer-events: none;
+      }
+      #panel {
+        pointer-events: auto;
+        max-width: 480px;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 20px 26px 22px;
+        border-radius: 18px;
+        background: rgba(20, 33, 61, 0.88);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+        text-align: center;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 30px;
+        letter-spacing: 0.04em;
+        color: #fca311;
+      }
+      p {
+        margin: 0 0 14px;
+        line-height: 1.45;
+        color: #dfe7f1;
+        font-size: 15px;
+      }
+      .buttons {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        font-size: 17px;
+        padding: 12px 22px;
+        border-radius: 12px;
+        border: 0;
+        cursor: pointer;
+        color: #14213d;
+        background: #fca311;
+      }
+      button.secondary {
+        background: #e5e5e5;
+      }
+      button:hover {
+        filter: brightness(1.08);
+      }
+      #settings {
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 1px solid rgba(255, 255, 255, 0.14);
+        font-size: 14px;
+        color: #dfe7f1;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        margin-bottom: 8px;
+      }
+      .row > span {
+        width: 56px;
+        text-align: right;
+        color: #9fb0c6;
+      }
+      .seg {
+        display: inline-flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .seg button {
+        font-size: 14px;
+        padding: 7px 16px;
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
+      }
+      .seg button.active {
+        background: #fca311;
+        color: #14213d;
+      }
+      .options {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+        justify-content: center;
+      }
+      .options label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+      }
+      .options small {
+        color: #9fb0c6;
+      }
+      #status {
+        margin: 12px 0 0;
+        font-size: 13px;
+        color: #aebdd1;
+      }
+      #status:empty {
+        display: none;
+      }
+      #hud {
+        position: fixed;
+        left: 50%;
+        bottom: 4vh;
+        transform: translateX(-50%);
+        padding: 8px 18px;
+        border-radius: 12px;
+        background: rgba(11, 19, 43, 0.7);
+        font-size: 15px;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+      #hud-speed {
+        font-size: 26px;
+        font-weight: 700;
+        color: #6fffe9;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="overlay">
+      <div id="panel">
+        <h1>FABLE COASTER</h1>
+        <p>
+          Запуск с места до 117 км/ч, пауза над обрывом, две мёртвые петли, иммельман, штопор и спираль. В
+          шлеме сядьте поудобнее и нажмите триггер.
+        </p>
+        <div class="buttons">
+          <button id="enter-vr" class="hidden">Войти в VR</button>
+          <button id="start-ride" class="secondary">Поехать без шлема</button>
+        </div>
+        <div id="settings">
+          <div class="row"><span>Трасса</span><div id="layout-buttons" class="seg"></div></div>
+          <div class="row"><span>Время</span><div id="time-buttons" class="seg"></div></div>
+          <div class="row"><span>Погода</span><div id="weather-buttons" class="seg"></div></div>
+          <div class="options">
+            <label><input type="checkbox" id="opt-vignette" /> Виньетка на виражах</label>
+            <label><input type="checkbox" id="opt-shake" /> Тряска на тормозах</label>
+            <label><input type="checkbox" id="opt-shadows" /> Динамические тени <small>(тяжело для шлема)</small></label>
+            <label><input type="checkbox" id="opt-bloom" /> Свечение <small>(только без шлема)</small></label>
+          </div>
+        </div>
+        <p id="status"></p>
+      </div>
+    </div>
+    <div id="hud" class="hidden"><span id="hud-speed">0</span> км/ч · мышь — осмотреться · T — время суток · G — погода</div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

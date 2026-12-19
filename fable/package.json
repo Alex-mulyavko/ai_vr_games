@@ -1,0 +1,23 @@
+{
+  "name": "fable-coaster",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:http": "vite --mode http",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "node scripts/check-track.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "shaders": "node scripts/check-shaders.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "@webgpu/glslang": "^0.0.15",
+    "vite": "^8.4.4"
+  }
+}
