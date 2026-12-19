@@ -9,6 +9,15 @@
   wind: "Ветер в кронах",
   birds: "Стаи птиц",
   magnets: "Магнитные ускорители и подсветка",
+
+  icePbr: "PBR-текстуры льда",
+  probes: "Местные отражения кристаллов",
+  relief: "Глубина и пузырьки во льду",
+  scatter: "Рассеивание света в толще льда",
+  adapt: "Адаптация к освещению",
+  ripples: "Волны и подводные блики",
+  debris: "Лавина и ледяные осколки",
+  fauna: "Рыбы и пузырьки в озере",
 };
 type Feature = keyof typeof labels;
 const keys = Object.keys(labels) as Feature[];
@@ -16,10 +25,10 @@ export const fx = Object.fromEntries(
   keys.map((key) => [key, { value: 0 }]),
 ) as Record<Feature, { value: number }>;
 const presets = [
-  ["Performance", ".85", "0", "0000010001"],
-  ["Balanced", "1", "1024", "1010111111"],
-  ["High", "1", "1024", "1111111111"],
-  ["Ultra", "1.15", "2048", "1111111111"],
+  ["Performance", ".85", "0", "000001000100001000"],
+  ["Balanced", "1", "1024", "101011111110011111"],
+  ["High", "1", "1024", "111111111111111111"],
+  ["Ultra", "1.15", "2048", "111111111111111111"],
 ];
 export function graphics(apply: () => void) {
   const dialog = document.querySelector<HTMLDialogElement>("#graphics")!;
@@ -81,11 +90,18 @@ export function graphics(apply: () => void) {
     const stored = JSON.parse(
       localStorage.getItem("astra.graphics.v1") ?? "null",
     );
+    if (Array.isArray(stored) && /^[01]{10}$/.test(stored[2])) {
+      const profile = presets.find(
+        ([, q, z, b]) =>
+          q === stored[0] && z === stored[1] && b.startsWith(stored[2]),
+      );
+      stored[2] += (profile ?? presets[1])[3].slice(10);
+    }
     if (
       Array.isArray(stored) &&
       [".85", "1", "1.15"].includes(stored[0]) &&
       ["0", "1024", "2048"].includes(stored[1]) &&
-      /^[01]{10}$/.test(stored[2])
+      /^[01]{18}$/.test(stored[2])
     )
       config = stored;
     else {

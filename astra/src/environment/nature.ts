@@ -1,4 +1,5 @@
-﻿import { crossing, lakeEnd } from "../ride/extreme.ts";
+import { polar } from "./biome.ts";
+import { crossing, lakeEnd } from "../ride/extreme.ts";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { materials } from "../rendering/materials";
@@ -31,9 +32,11 @@ export function basins(x: number, z: number, height: number) {
   const u =
     Math.floor(crossing) + Math.atan2(-z, x) / (2 * Math.PI) + (z > 0 ? 1 : 0);
   const radial = Math.abs(Math.hypot(x, z) - 245);
-  const edge = Math.max(0, crossing - 0.04 - u, u - lakeEnd - 0.023) * 1540;
+  const edge =
+    Math.max(0, crossing - 0.04 - u, u - lakeEnd - (polar ? 0.065 : 0.023)) *
+    1540;
   return T.MathUtils.lerp(
-    -7,
+    polar ? -21 : -7,
     height,
     T.MathUtils.smoothstep(Math.hypot(radial, edge), 28, 55),
   );

@@ -96,8 +96,17 @@ export function cliffs(scene: T.Scene, invalidate: () => void) {
     group.visible = !!fx.cliffs.value;
     if (!group.visible || loaded) return;
     loaded = true;
+    void loadRocks();
+  };
+  async function loadRocks() {
+    const loader = new GLTFLoader();
+    if (import.meta.env.MODE === "standalone") {
+      const { MeshoptDecoder } =
+        await import("three/addons/libs/meshopt_decoder.module.js");
+      loader.setMeshoptDecoder(MeshoptDecoder);
+    }
     for (const [index, id] of ["rock_face_01", "rock_07"].entries()) {
-      new GLTFLoader().load(
+      loader.load(
         import.meta.env.BASE_URL + "models/" + id + "/" + id + "_1k.gltf",
         (gltf) => {
           gltf.scene.updateMatrixWorld();
@@ -132,7 +141,7 @@ export function cliffs(scene: T.Scene, invalidate: () => void) {
         },
       );
     }
-  };
+  }
 }
 
 export function flock(scene: T.Scene) {

@@ -1,4 +1,4 @@
-import { polar } from "../environment/biome.ts";
+﻿import { polar } from "../environment/biome.ts";
 import { MathUtils, Vector3 } from "three";
 export const crossing = 1.675,
   lakeEnd = 1.755,
@@ -24,7 +24,7 @@ const stunts = polar
       { u: 1.81, r: 26 },
     ];
 const arcs = [
-  [0.269, 0.337],
+  polar ? [0.269, 0.337] : [0.394, 0.448],
   [0.934, 1.002],
   [1.422, 1.48],
 ];
@@ -37,8 +37,8 @@ const profile = polar
       [0.175, 26],
       [0.218, 26],
       [0.27, 54],
-      [0.34, 54],
-      [0.39, 96],
+      [0.371, 54],
+      [0.405, 76],
       [0.451, 21],
       [0.49, 21],
       [0.536, 74],
@@ -72,10 +72,11 @@ const profile = polar
       [0.018, 30],
       [0.095, 120],
       [0.11, 120],
-      [0.165, 22],
+      [0.17, 22],
       [0.345, 22],
-      [0.397, 73],
-      [0.462, 25],
+      [0.394, 54],
+      [0.448, 54],
+      [0.486, 25],
       [0.51, 25],
       [0.558, 63],
       [0.596, 39],
@@ -98,8 +99,8 @@ const profile = polar
       [lakeEnd, skimHeight],
       [1.797, 20],
       [1.83, 20],
-      [1.877, 61],
-      [1.923, 19],
+      [1.895, 45],
+      [1.96, 30],
       [1.98, 30],
       [2, 30],
     ];
@@ -120,6 +121,25 @@ export const tubes = [
 ];
 export const halfSpan = 0.06,
   coilRadius = 9;
+
+export const diveStart = 0.11,
+  subStart = 1.69,
+  subEnd = 1.788;
+export function subMix(u: number) {
+  return smooth(u, subStart, 1.719) * (1 - smooth(u, 1.753, subEnd));
+}
+function turnRamp(x: number) {
+  const ramp = 0.14;
+  const edge = (v: number) => ramp * ((v / ramp) ** 3 - 0.5 * (v / ramp) ** 4);
+  return (
+    (x < ramp
+      ? edge(x)
+      : x > 1 - ramp
+        ? 1 - ramp - edge(1 - x)
+        : x - ramp * 0.5) /
+    (1 - ramp)
+  );
+}
 export function extreme(t: number) {
   let u = t * total,
     angle = 0,
@@ -187,6 +207,51 @@ export function extreme(t: number) {
     weave *= blend * blend;
     bank *= blend;
   }
+
+  let azimuth = u;
+  if (!polar) offset *= smooth(u, 0.15, 0.18);
+  const diveEnd = polar ? 0.175 : 0.17;
+  // Compress the horizontal run at mid-drop while retaining tangent entries.
+  if (u >= diveStart && u <= diveEnd) {
+    const f = (u - diveStart) / (diveEnd - diveStart);
+    azimuth +=
+      (diveEnd - diveStart) *
+      1.97 *
+      f *
+      (1 - f) *
+      (1 - 2 * f) *
+      smooth(f, 0, polar ? 0.29 : 0.33) *
+      (1 - smooth(f, polar ? 0.71 : 0.67, 1));
+  }
+
+  weave *= polar ? smooth(u, 0.412, 0.48) : smooth(u, 0.45, 0.51);
+  const rollStart = polar ? 0.202 : 0.19;
+  if (u >= rollStart && u <= rollStart + 0.179) {
+    const f = (u - rollStart) / 0.179,
+      phi = (polar ? 2 : -2) * tau * turnRamp(f);
+
+    bank = phi;
+    offset += 4.1 * Math.sin(phi);
+    y += 4.1 * (1 - Math.cos(phi));
+  }
+  if (u > 1.83 && u < 1.96) {
+    // Ballistic crest, with 37 m/s nominal entry speed.
+    const f = (u - 1.83) / 0.13;
+    const x = (u - 1.895) * tau * 245;
+    const w = smooth(f, 0, 0.28) * (1 - smooth(f, 0.72, 1));
+    y += w * (45 - (4.905 * x * x) / (37 * 37) - y);
+    weave *= 1 - w;
+    bank = (polar ? -1 : 1) * tau * turnRamp(f);
+  }
+  if (polar) {
+    if (u > lakeEnd) weave *= smooth(u, 1.78, 1.81);
+    if (u >= subStart && u <= subEnd) {
+      const deep = subMix(u);
+      y += (-11 - y) * deep;
+
+      tunnel = deep;
+    }
+  }
   const radius =
     lane +
     offset +
@@ -195,7 +260,7 @@ export function extreme(t: number) {
         ? 11 * Math.sin(tau * 7 * u + 0.56 * Math.sin(tau * 3 * u))
         : 8 * Math.sin(tau * 9 * u));
   const active = stunts.find((s) => Math.abs(s.u - u) < 1e-7);
-  const a = u * tau + (active ? (active.r * Math.sin(angle)) / lane : 0);
+  const a = azimuth * tau + (active ? (active.r * Math.sin(angle)) / lane : 0);
   const p = new Vector3(radius * Math.cos(a), y, -radius * Math.sin(a));
   if (tube) {
     const d = u - tube.u,
@@ -232,18 +297,39 @@ export function extreme(t: number) {
 
 export const iceSections = [
   [
-    [0.337, 0.43],
-    [0.614, 0.739],
+    [0.061, 0.099],
+    [0.215, 0.249],
+    [0.337, 0.382],
+    [0.406, 0.439],
+    [0.51, 0.552],
+    [0.614, 0.659],
+    [0.696, 0.739],
+    [0.787, 0.824],
+    [0.898, 0.937],
   ],
   [
-    [0.325, 0.397],
-    [0.59, 0.67],
+    [0.052, 0.087],
+    [0.167, 0.201],
+    [0.325, 0.367],
+    [0.39, 0.421],
+    [0.478, 0.516],
+    [0.59, 0.621],
+    [0.646, 0.677],
+    [0.713, 0.744],
     [0.803, 0.854],
+    [0.904, 0.938],
   ],
   [
-    [0.265, 0.34],
-    [0.933, 1.002],
-    [1.421, 1.481],
+    [0.055, 0.09],
+    [0.265, 0.303],
+    [0.326, 0.357],
+    [0.515, 0.551],
+    [0.58, 0.614],
+    [0.933, 0.968],
+    [0.989, 1.019],
+    [1.182, 1.214],
+    [1.421, 1.459],
+    [1.58, 1.616],
   ].map((pair) => pair.map(timeAt)),
 ];
 export function iceMix(t: number, mode: number) {

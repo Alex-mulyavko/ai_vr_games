@@ -8,7 +8,9 @@
     "test": "node --experimental-strip-types tests/test.mjs && node --experimental-strip-types tests/clearance.mjs && node --experimental-strip-types tests/polar-test.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:views": "node --experimental-strip-types tests/views.mjs",
-    "bake": "node scripts/bake.mjs"
+    "bake": "node scripts/bake.mjs",
+    "build:standalone": "tsc --noEmit && node scripts/standalone.mjs",
+    "test:standalone": "node tests/standalone.mjs"
   },
   "dependencies": {
     "@types/three": "^0.180.0",
@@ -20,7 +22,9 @@
   "devDependencies": {
     "@types/node": "^24.19.5",
     "@webgpu/types": "^0.1.74",
+    "meshoptimizer": "0.22.0",
     "playwright-core": "^1.66.1",
-    "prettier": "^3.10.3"
+    "prettier": "^3.10.3",
+    "sharp": "0.34.5"
   }
 }

@@ -1,6 +1,10 @@
-﻿import { snowfall } from "./environment/ice";
+import { expedition } from "./environment/expedition";
+import { caveSectors } from "./rendering/caveSectors";
+import { tunnelMix } from "./ride/extreme";
+import { mountAssets } from "./embedded";
+import { snowfall } from "./environment/ice";
 import { polar } from "./environment/biome";
-import { graphics } from "./rendering/graphics";
+import { graphics, fx } from "./rendering/graphics";
 import { trim, flock, accelerators } from "./environment/extras";
 import { waterEffects } from "./environment/waterEffects";
 import { mouseLook } from "./input/mouse";
@@ -9,6 +13,7 @@ import { Ride, modes } from "./ride/ride";
 import { cockpit, gates } from "./ride/details";
 import { soundscape, mixerControls } from "./audio/audio";
 import { landscape, rails } from "./ride/world";
+if (import.meta.env.MODE === "standalone") mountAssets();
 const el = (id: string) => document.getElementById(id)!;
 const main = document.querySelector("main")!,
   aside = document.querySelector("aside")!;
@@ -26,7 +31,16 @@ scene.add(cart);
 cart.add(head);
 head.add(camera);
 head.position.y = 1.44;
-const { water, lighting, passage, applyLandscape, altitude } = landscape(scene);
+const {
+  cut,
+  waterPass,
+  exposure,
+  water,
+  lighting,
+  passage,
+  applyLandscape,
+  altitude,
+} = landscape(scene);
 
 const snow = polar ? snowfall(scene) : null;
 const dashboard = cockpit(cart);
@@ -86,9 +100,10 @@ function status() {
   main.hidden = vr || running || ride.s > 0;
   aside.hidden = vr || !main.hidden;
   look.show(!aside.hidden);
+  const resumable = ride.s > 0 && ride.s < ride.path.length;
   el("pause").textContent = running
     ? "Пауза"
-    : ride.v
+    : resumable
       ? "Продолжить"
       : "Ещё раз";
   panel.visible = vr && !running;
@@ -101,7 +116,7 @@ function status() {
   ctx.fillStyle = "white";
   ctx.font = "38px sans-serif";
   ctx.fillText(
-    "Курок  ·  " + (ride.v ? "Продолжить" : ride.s ? "Ещё раз" : "Старт"),
+    "Курок  ·  " + (resumable ? "Продолжить" : ride.s ? "Ещё раз" : "Старт"),
     512,
     173,
   );
@@ -118,7 +133,10 @@ function status() {
   );
   map.needsUpdate = true;
 }
+let sectors: ReturnType<typeof caveSectors> | undefined;
+let adventure: ReturnType<typeof expedition> | undefined;
 function choose(i: number) {
+  sectors?.dispose();
   scene.remove(road);
   road.traverse((m) => {
     if (m instanceof T.Mesh) {
@@ -133,19 +151,26 @@ function choose(i: number) {
   gates(road, ride.path);
   magnets = accelerators(road, ride.path);
   magnets(timeInMotion);
+
+  waterPass.value = Number(polar && i === 2);
+  adventure = polar && i === 2 ? expedition(road, ride.path, cut) : undefined;
+  sectors = polar ? caveSectors(road, ride.path, renderer) : undefined;
   lighting.prepare(road);
+  const glacier = road.getObjectByName("glaciers");
+  if (glacier) glacier.castShadow = false;
   syncSupports();
+  syncRays();
   scene.add(road);
   el("info").textContent = polar
     ? [
         "Ледяные бухты · 2:05",
         "Северные перевалы · 1:42",
-        "Ледниковый разлом · 2:13",
+        "Ледниковый разлом · 2:18",
       ][i]
     : [
         "Плавные повороты и невысокие спуски · 2:06",
         "Крутой спуск и S-повороты · 1:43",
-        "5 петель, 2 спиральных тоннеля и водопад · 2:07",
+        "Двойной штопор, 5 петель и водопад · 2:11",
       ][i];
   Array.from(el("modes").children).forEach((b, j) =>
     b.classList.toggle("active", j === i),
@@ -231,7 +256,12 @@ function resize() {
 window.onresize = () => {
   if (!vr) resize();
 };
+function syncRays() {
+  const beams = road.getObjectByName("sunbeams");
+  if (beams) beams.visible = !!fx.rays.value;
+}
 graphics(() => {
+  syncRays();
   resize();
   lighting.setQuality(
     renderer,
@@ -276,6 +306,8 @@ enter.onclick = async () => {
     el("note").textContent = String(e);
   }
 };
+const ears = new T.Quaternion();
+renderer.toneMapping = T.LinearToneMapping;
 let last = 0;
 renderer.setAnimationLoop((time, frame) => {
   const dt = Math.min(0.05, Math.max(0, (time - last) / 1000));
@@ -324,7 +356,22 @@ renderer.setAnimationLoop((time, frame) => {
     camera.position.set(0, 0, 0);
     look.apply(camera);
   }
-  if (running && !mute) audio?.update(ride.s, ride.v, t, ride.path.mode, p.y);
+
+  if (running && !mute) {
+    (vr ? renderer.xr.getCamera() : camera).getWorldQuaternion(ears);
+    audio?.update(ride.s, ride.v, t, ride.path.mode, p.y, p, ears);
+  }
+  sectors?.update(t);
+  adventure?.(ride.s, timeInMotion);
+  const darkness = tunnelMix(t, ride.path.mode);
+  const targetExposure = fx.adapt.value ? 1 + 0.56 * darkness : 1;
+  exposure.value = T.MathUtils.damp(
+    exposure.value,
+    targetExposure,
+    darkness > 0.5 ? 1.85 : 3.65,
+    dt,
+  );
+  renderer.toneMappingExposure = exposure.value;
   frames++;
   if (time - elapsed >= 500) {
     fps = (1000 * frames) / (time - elapsed);

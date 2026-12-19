@@ -50,7 +50,7 @@ try {
     assert.equal(await page.inputValue("#volume-" + key), String(level));
   }
   await page.click("#settings");
-  assert.equal(await page.locator("#effects input").count(), 10);
+  assert.equal(await page.locator("#effects input").count(), 18);
   for (const name of ["Performance", "High", "Ultra", "Balanced"]) {
     await page.selectOption("#preset", name);
     await page.waitForTimeout(400);

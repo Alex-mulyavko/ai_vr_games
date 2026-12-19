@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+﻿import { mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
 import { curtainT, timeAt } from "../src/ride/extreme.ts";
 import { createServer } from "vite";
@@ -6,7 +6,7 @@ import { chromium } from "playwright-core";
 const shots = "artifacts/screenshots/";
 mkdirSync(shots, { recursive: true });
 const server = await createServer({
-  server: { host: "127.0.0.1" },
+  server: { host: "127.0.0.1", watch: null },
   plugins: [
     {
       name: "test-ride",
@@ -14,7 +14,7 @@ const server = await createServer({
       transform(code, id) {
         if (id.endsWith("/src/main.ts"))
           return (
-            "import {timeAt as longitude,curtainT as wetStart} from './ride/extreme.ts';window.iceTimes=[longitude(.3),longitude(.96),wetStart];" +
+            "import {timeAt as longitude,curtainT as wetStart} from './ride/extreme.ts';window.iceTimes=[longitude(.3),longitude(.96),wetStart,longitude(.022),longitude(.253),longitude(.435),longitude(.521),longitude(.273),longitude(.94),... [.11,.142,.242,.389,.391,.531,.904,1.736,1.895].map(longitude)];" +
             code
               .replace(
                 "renderer.render(scene, camera);",
@@ -23,7 +23,7 @@ const server = await createServer({
               .replace(
                 "let last = 0;",
                 `
- window.fallsCount=scene.getObjectByName("skyfalls").geometry.attributes.position.count/100;window.islandData=scene.getObjectByName("archipelago").userData.islands;
+ window.plants=["conifers","deciduous","shorePlants"].map(name=>scene.getObjectByName(name)?.count??0); window.fallsCount=(scene.getObjectByName("skyfalls")?.geometry.attributes.position.count??0)/100;window.islandData=scene.getObjectByName("archipelago")?.userData.islands??[];window.archCount=scene.getObjectByName("gorge")?.userData.archCount??0;
 window.grove=()=>{
  let best=Infinity
  for(const island of window.islandData.filter(i=>i.green&&i.r>20)){
@@ -84,14 +84,47 @@ try {
     ]);
     assert.equal(await page.inputValue("#biome"), map);
     const n = await page.evaluate(() => window.fallsCount);
-    console.log(map, "cascades", n);
-    assert(n > 0);
+    const plants = await page.evaluate(() => window.plants);
+    console.log(map, "cascades", n, "vegetation", plants);
+    assert(
+      plants[0] > 0 &&
+        plants[2] > 0 &&
+        (map === "polar" ? plants[1] === 0 : plants[1] > 0),
+    );
+    assert(map === "polar" ? n === 0 : n > 0);
     if (map === "polar") {
+      assert.deepEqual(
+        await page.evaluate(() => [window.islandData.length, window.archCount]),
+        [0, 6],
+      );
       await page.screenshot({ path: shots + "polar-menu.png" });
+      await page.click("#settings");
+      await page.selectOption("#preset", "High");
+      await page.click("#graphics button");
       await page.getByText("Extreme", { exact: true }).click();
       await page.click("#go");
+      const polarShots = await page.evaluate(() => window.iceTimes.slice(9));
       for (const [name, t] of Object.entries({
         polar: 0.034,
+        ...Object.fromEntries(
+          [
+            "lip",
+            "dive",
+            "roll",
+            "wallBefore",
+            "wallAfter",
+            "falling",
+            "avalanche",
+            "sea",
+            "zero",
+          ].map((k, i) => [k, polarShots[i]]),
+        ),
+        hall: await page.evaluate(() => window.iceTimes[6]),
+        crystals: await page.evaluate(() => window.iceTimes[7]),
+        icicles: await page.evaluate(() => window.iceTimes[8]),
+        arch: await page.evaluate(() => window.iceTimes[3]),
+        portal: await page.evaluate(() => window.iceTimes[4]),
+        gorge: await page.evaluate(() => window.iceTimes[5]),
         cave: await page.evaluate(() => window.iceTimes[0]),
         glacier: await page.evaluate(() => window.iceTimes[1]),
         ice: (await page.evaluate(() => window.iceTimes[2])) + 0.008,
@@ -160,7 +193,10 @@ try {
     islands: 0.034,
     drop: 0.04,
     clouds: 0.044,
-    bank: timeAt(0.3),
+    bank: timeAt(0.42),
+    valleyDive: timeAt(0.14),
+    valleyRoll: timeAt(0.24),
+    valleyZero: timeAt(1.895),
     falls: 0.101,
     spiral: timeAt(0.72),
     ceiling: timeAt(0.6945),

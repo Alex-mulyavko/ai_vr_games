@@ -1,4 +1,7 @@
-﻿import * as T from "three";
+﻿import { glacierMaterial } from "./iceMaterials.ts";
+import { minerals } from "./minerals.ts";
+import { gorge } from "./gorge.ts";
+import * as T from "three";
 import type { Ride } from "../ride/ride";
 import { iceSections, tunnelMix } from "../ride/extreme.ts";
 
@@ -6,20 +9,26 @@ export function glaciers(parent: T.Group, path: Ride["path"]) {
   const positions: number[] = [],
     colors: number[] = [],
     indices: number[] = [],
-    spikes: T.Matrix4[] = [];
+    decor = minerals(parent);
   const sides = 24;
   function vertex(p: T.Vector3, c: T.Color) {
     positions.push(p.x, p.y, p.z);
     colors.push(c.r, c.g, c.b);
   }
-  function join(a: number, b: number) {
+  function join(a: number, b: number, slit = -1) {
     for (let k = 0; k < sides; k++) {
+      if (k === slit) continue;
       const j = (k + 1) % sides;
       indices.push(a + k, a + j, b + k, b + k, a + j, b + j);
     }
   }
   for (const [section, [a, b]] of iceSections[path.mode].entries()) {
-    let last = -1;
+    decor.begin();
+    let last = -1,
+      open = false;
+    const kind = section % 3,
+      slit = section % 2 ? 6 : 5;
+    const tint = [0x38dffa, 0xa48aff, 0x4cfacd][kind];
     for (let s = 0; s <= path.length; s += 3) {
       const { p, q, t } = path.at(s);
       if (t < a || t > b) continue;
@@ -31,12 +40,24 @@ export function glaciers(parent: T.Group, path: Ride["path"]) {
       const up = side.clone().cross(front);
       const origin = p.clone().addScaledVector(up, 1.55);
       const base = positions.length / 3;
-      const cavern = section % 2 === 0;
-      const bulge = cavern ? Math.sin((Math.PI * (t - a)) / (b - a)) ** 2 : 0;
-      const radius = 6.6 + bulge * 5 + 0.45 * Math.sin(s * 0.21);
+      const progress = (t - a) / (b - a);
+      const bulge = Math.sin(progress * Math.PI) ** 2;
+      const hall = kind === 0;
+      const vault = bulge * (hall ? 15 : kind === 1 ? 5 : 1);
+      const radius =
+        (path.mode === 2 && (section === 1 || section === 2) ? 8 : 6.6) +
+        bulge * (hall ? 7 : kind === 1 ? 3.6 : 1.1) +
+        0.45 * Math.sin(s * 0.21);
+      decor.setSection(origin, front, radius);
+      const lit = progress > 0.26 && progress < (hall ? 0.71 : 0.55);
       for (const outer of [false, true]) {
         for (let k = 0; k < sides; k++) {
-          const theta = (k * 2 * Math.PI) / sides,
+          const split = k === slit || k === slit + 1;
+          const theta =
+              (k * 2 * Math.PI) / sides +
+              (split
+                ? (slit + 0.5 - k) * 0.18 + 0.038 * Math.sin(s * 1.43)
+                : 0),
             x = Math.cos(theta),
             y = Math.sin(theta);
           const rough =
@@ -46,24 +67,44 @@ export function glaciers(parent: T.Group, path: Ride["path"]) {
           if (outer) {
             v.addScaledVector(side, x * (17 + 3 * rough + bulge * 4));
             v.y +=
-              y * (y > 0 ? 21 + rough * 6 + bulge * 7 : Math.max(18, v.y + 5));
+              y *
+              (y > 0
+                ? 21 + rough * 3 + vault + bulge * 6
+                : Math.max(18, v.y + 5));
           } else {
             v.addScaledVector(side, x * (radius + rough)).addScaledVector(
               up,
               y * (radius + rough) * (y > 0 ? 1.3 : 0.81),
             );
-            if (k >= 4 && k <= 8 && (k + Math.round(s)) % 4 === 0) {
-              const h = 1.3 + 1.1 * rough + bulge * 1.8;
-              spikes.push(
-                new T.Matrix4().compose(
-                  v.clone().addScaledVector(up, -h * 0.36),
-                  new T.Quaternion().setFromUnitVectors(
-                    new T.Vector3(0, 1, 0),
-                    up,
-                  ),
-                  new T.Vector3(0.39, h, 0.39),
-                ),
+            if (y > 0) v.y += vault * y * y;
+            if (k >= 3 && k <= 9 && !split && (k + Math.round(s)) % 2 === 0) {
+              const h =
+                (1.25 + 0.84 * rough + bulge * (kind === 2 ? 1.7 : 2.5)) *
+                (k === 3 || k === 9 ? 0.63 : 1);
+              const down = new T.Vector3(0.09 * rough, -1, 0.08 * Math.sin(s));
+              decor.shard(
+                v.clone().addScaledVector(down, -0.35),
+                down.multiplyScalar(h),
+                0.17 + h * 0.084,
+                0x9feaff,
+                true,
               );
+            }
+            if ((k === 14 || k === 22) && (Math.round(s / 3) + k) % 3 === 0) {
+              const origin = v
+                .clone()
+                .addScaledVector(side, Math.sign(x) * 0.36);
+              for (let j = -1; j <= 1; j++) {
+                const h =
+                  (2.6 + bulge * (kind === 2 ? 1 : 4.8)) *
+                  (1 - 0.31 * Math.abs(j));
+                const dir = up
+                  .clone()
+                  .multiplyScalar(h)
+                  .addScaledVector(side, -Math.sign(x) * h * (0.26 + j * 0.12))
+                  .addScaledVector(front, j * h * 0.35);
+                decor.shard(origin, dir, h * 0.113, j === 1 ? 0x69beff : tint);
+              }
             }
           }
           const c = new T.Color(outer ? 0x34689a : 0x074477).lerp(
@@ -77,13 +118,44 @@ export function glaciers(parent: T.Group, path: Ride["path"]) {
               1,
             ),
           );
+          if (!outer && lit && split) c.setRGB(2.4, 4, 5);
           vertex(v, c);
         }
       }
       if (last < 0) join(base, base + sides);
       else {
-        join(last, base);
-        join(last + sides, base + sides);
+        join(last, base, lit ? slit : -1);
+        join(last + sides, base + sides, lit ? slit : -1);
+        if (lit !== open) {
+          const u = last + slit;
+          indices.push(u, u + 1, u + sides, u + sides, u + 1, u + sides + 1);
+        }
+        open = lit;
+        if (lit) {
+          for (const u of [slit, slit + 1]) {
+            const i = last + u,
+              j = base + u;
+            indices.push(i, j, i + sides, i + sides, j, j + sides);
+          }
+          const source = new T.Vector3()
+            .fromArray(positions, (base + slit) * 3)
+            .lerp(
+              new T.Vector3().fromArray(positions, (base + slit + 1) * 3),
+              0.5,
+            );
+          const target = origin
+            .clone()
+            .addScaledVector(side, (slit === 5 ? -1 : 1) * radius * 0.53)
+            .addScaledVector(up, -radius * 0.84)
+            .addScaledVector(front, -3);
+          decor.shaft(source, target, hall ? 2.6 : 1.7);
+          if (Math.round(s / 3) % 2 === 0)
+            decor.shaft(
+              source,
+              target.clone().addScaledVector(side, 2.6),
+              0.65,
+            );
+        }
       }
       last = base;
     }
@@ -94,51 +166,11 @@ export function glaciers(parent: T.Group, path: Ride["path"]) {
   geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  const ice = new T.Mesh(
-    geo,
-    new T.MeshPhongMaterial({
-      vertexColors: true,
-      flatShading: true,
-      side: T.DoubleSide,
-      specular: 0x6ccaff,
-      shininess: 38,
-      emissive: 0x06223c,
-    }),
-  );
-
-  ice.material.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      "varying vec3 frost;\n" +
-      shader.vertexShader.replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\nfrost=position;",
-      );
-    shader.fragmentShader =
-      "varying vec3 frost;\n" +
-      shader.fragmentShader.replace(
-        "#include <emissivemap_fragment>",
-        `
-      #include <emissivemap_fragment>
-      float layer=frost.y*.88+dot(frost.xz,vec2(.31,.22))+.55*sin(frost.x*.57+frost.z*.69)+.16*sin(frost.z*2.6+frost.y);
-      float edge=abs(sin(layer));
-      float vein=1.-smoothstep(.015,.055+fwidth(layer),edge);
-      totalEmissiveRadiance+=vec3(.032,.24,.32)*(.32+.28*sin(layer*.43)+vein*.55)*(.6+.4*sin(frost.x*.2+frost.z*.31));
-    `,
-      );
-  };
+  const ice = new T.Mesh(geo, glacierMaterial());
   ice.name = "glaciers";
   parent.add(ice);
-  const tips = new T.InstancedMesh(
-    new T.CylinderGeometry(1, 0.018, 1, 5),
-    new T.MeshPhongMaterial({
-      color: 0xa7eaff,
-      emissive: 0x236081,
-      flatShading: true,
-    }),
-    spikes.length,
-  );
-  spikes.forEach((m, i) => tips.setMatrixAt(i, m));
-  parent.add(tips);
+  decor.finish();
+  gorge(parent, path);
 }
 
 // World-space flakes wrap around the vehicle, shared by both eyes.

@@ -1,5 +1,5 @@
 import { polar } from "../environment/biome.ts";
-import { extreme, lakeEnd, curtainT } from "./extreme.ts";
+import { diveStart, timeAt, extreme, lakeEnd, curtainT } from "./extreme.ts";
 import { Vector3, Matrix4, Quaternion, MathUtils } from "three";
 export const modes = ["Comfort", "Normal", "Extreme"];
 const tau = Math.PI * 2;
@@ -115,11 +115,21 @@ export function track(mode: number) {
 }
 export class Ride {
   wetTime = 0;
+  hold = 0;
+  lip = 0;
   s = 0;
   v = 0;
   path: ReturnType<typeof track>;
   constructor(mode: number) {
     this.path = track(mode);
+    if (mode === 2) {
+      let hi = this.path.length;
+      for (let i = 0; i < 28; i++) {
+        const mid = (this.lip + hi) / 2;
+        if (this.path.at(mid).t < timeAt(diveStart)) this.lip = mid;
+        else hi = mid;
+      }
+    }
   }
   advance(dt: number) {
     const { at, length, mode } = this.path;
@@ -128,6 +138,15 @@ export class Ride {
     if (mode === 2) {
       this.wetTime = t >= curtainT ? this.wetTime + dt : 0;
       const { boost, u, spiral, loop, tunnel } = extreme(t);
+
+      if (this.lip) {
+        if (this.s === 0) this.hold = 0;
+        if (this.s >= this.lip && this.hold < 1.6) {
+          this.v = 0;
+          this.hold += dt;
+          return;
+        }
+      }
       const remaining = length - this.s;
       const launch = boost || tunnel > 0.65 || (u >= 1.602 && u <= lakeEnd);
       const target =
@@ -149,9 +168,16 @@ export class Ride {
       this.v = Math.min(
         55,
         Math.sqrt(10 * remaining),
-        Math.max(1, this.v + MathUtils.clamp(accel, -8, launch ? 14 : 7) * dt),
+        Math.max(
+          this.lip && this.hold > 0 && u < 0.17 ? 0 : 1,
+          this.v + MathUtils.clamp(accel, -8, launch ? 14 : 7) * dt,
+        ),
       );
-      this.s = Math.min(length, this.s + dt * this.v);
+
+      if (this.s < this.lip) {
+        this.v = Math.min(this.v, Math.sqrt(13 * (this.lip - this.s)));
+        this.s = Math.min(this.lip, this.s + dt * this.v);
+      } else this.s = Math.min(length, this.s + dt * this.v);
       if (this.s === length) this.v = 0;
       return;
     }

@@ -1,4 +1,5 @@
-﻿import * as T from "three";
+import { polar } from "./biome";
+import * as T from "three";
 import { curtainT, crossing, lakeEnd, extreme } from "../ride/extreme";
 import type { Ride } from "../ride/ride";
 
@@ -107,9 +108,13 @@ export function waterEffects(cart: T.Group, camera: T.PerspectiveCamera) {
     const { u } = extreme(t);
     strength.value =
       T.MathUtils.smoothstep(u, crossing, crossing + 0.004) *
-      (1 - T.MathUtils.smoothstep(u, lakeEnd - 0.005, lakeEnd)) *
+      (1 -
+        T.MathUtils.smoothstep(
+          u,
+          (polar ? 1.69 : lakeEnd) - 0.005,
+          polar ? 1.69 : lakeEnd,
+        )) *
       Math.min(1, ride.v / 50);
     spray.visible = strength.value > 0;
   };
 }
-

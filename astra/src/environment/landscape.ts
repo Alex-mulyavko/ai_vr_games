@@ -1,11 +1,11 @@
-import { polar } from "./biome";
+﻿import { polar } from "./biome";
 import { archipelago } from "./islands";
 import { fx } from "../rendering/graphics";
 import { airShader, ringsShader, reflections, cloudsLayer } from "./atmosphere";
 import { foliage, cliffs } from "./extras";
 import { sunlightRig, sunShader } from "../rendering/lighting";
 import { nature, basins } from "./nature";
-import { createForest } from "./forest";
+import { createForest, deciduous, shorePlants } from "./forest";
 import { materials, materialCode, terrainCode } from "../rendering/materials";
 import * as T from "three";
 
@@ -67,7 +67,8 @@ function elevation(x: number, z: number) {
       -15 +
       19 * fjord +
       3 * noise(x / 16, z / 16) +
-      edge * Math.max(0, ledges - 34) * (1.05 + smooth(r, 340, 590) * 1.23)
+      smooth(Math.abs(r - 245), 58, 97) *
+        (84 + ledges * 0.62 + smooth(r, 355, 600) * ledges * 0.85)
     );
   }
   const shore = -12 + 18 * noise(x / 65, z / 65) + 4 * noise(x / 12, z / 12);
@@ -78,6 +79,7 @@ function elevation(x: number, z: number) {
 export function landscape(scene: T.Scene) {
   const map = texture();
   const assets = materials(scene);
+  const exposure = { value: 1 };
   const clock = { value: 0 };
   const sun = new T.Vector3(-0.86, 0.38, -0.45).normalize();
   const fog = new T.FogExp2(polar ? 0x789ccc : 0xffc5af, 0.00225);
@@ -88,7 +90,7 @@ export function landscape(scene: T.Scene) {
   const common =
     sunShader +
     materialCode +
-    ` uniform float seconds;varying float waterDepth;
+    ` uniform vec3 tubeCut[24];uniform float exposure,passOpen,ripples, seconds;varying float waterDepth;
  uniform sampler2D tex;
  uniform vec3 sun;
  varying vec3 p;
@@ -109,9 +111,11 @@ export function landscape(scene: T.Scene) {
       defines: polar ? { POLAR: 1 } : {},
       uniforms: {
         ...assets,
+        exposure: exposure,
         ...fx,
         ...lighting.uniforms,
         seconds: clock,
+        passOpen: { value: 0 },
         tex: { value: map },
         sun: { value: sun },
       },
@@ -125,7 +129,7 @@ export function landscape(scene: T.Scene) {
         "\nvoid main(){vec3 ray=p-cameraPosition;vec3 dir=normalize(ray);\n" +
         fragment +
         `
- gl_FragColor=vec4(c,1.);
+ gl_FragColor=vec4(c*exposure,1.);
  #include <colorspace_fragment>
  }`,
     });
@@ -258,29 +262,54 @@ export function landscape(scene: T.Scene) {
   waterGrid.setAttribute("normal", grid.attributes.normal);
   waterGrid.setAttribute("depthToBed", new T.BufferAttribute(depths, 1));
   waterGrid.setIndex(wet);
+  const cut = Array.from({ length: 24 }, () => new T.Vector3());
+  const waterPass = { value: 0 };
   const lake = surface(
     waterGrid,
     `
+ 
+ #ifdef POLAR
+ if(passOpen>.5){
+   float u=1.+(atan(-p.z,p.x)/6.2831853+1.);
+   if(u>1.68&&u<1.8&&abs(length(p.xz)-245.)<13.){
+     int start=u<1.74?0:12;
+     for(int j=0;j<11;j++){
+       vec3 a=tubeCut[start+j],b=tubeCut[start+j+1]-a;
+       vec3 d=p-a-b*clamp(dot(p-a,b)/max(.001,dot(b,b)),0.,1.);
+       if(dot(d,d)<18.9)discard;
+     }
+   }
+ }
+ #endif
  float depth=waterDepth;
  if(depth<=0.)discard;
  vec2 uv=p.xz*vec2(.044,.16);
  float waves=grain(uv+vec2(seconds*.012,0.))+.42*grain(uv*3.1-seconds*.024)-.71;
- float fres=pow(1.-abs(dir.y),4.);
+ vec3 waterN=normalize(vec3(.09*waves,1.,.23*waves));
+ if(ripples>.5){
+ vec2 drift=vec2(.017,-.036)*seconds;
+ vec2 chop=vec2(grain(p.xz*.082+drift),grain(p.zx*.17-drift*1.6))-.5;
+ waterN=normalize(waterN+vec3(chop.x,0.,chop.y)*.31);
+ waves+=dot(chop,vec2(.31,.24));
+ }
+ float fres=pow(1.-abs(dot(dir,waterN)),4.);
  vec3 c=mix(vec3(.012,.093,.116),vec3(.41,.31,.34),clamp(fres+waves*.19,0.,1.));
- vec3 reflected=reflect(dir,normalize(vec3(.09*waves,1.,.23*waves))); c=mix(c,clouds(reflected)*vec3(.7,.83,.94),skyReady*(.12+.51*fres));
+ vec3 reflected=reflect(dir,waterN); c=mix(c,clouds(reflected)*vec3(.7,.83,.94),skyReady*(.12+.51*fres));
  c=mix(vec3(.081,.26,.218)+waves*.06,c,smoothstep(.0,5.6,depth));
  c+=vec3(.26,.29,.28)*(1.-smoothstep(.0,.42,depth)) *smoothstep(.32,.72,grain(uv*.47+seconds*.01));
- if(mirror>.5){vec4 projected=reflectionMatrix*vec4(p,1.);vec2 xy=projected.xy/projected.w+vec2(waves*.011,waves*.025);vec3 image=texture2D(lakeImage,clamp(xy,.001,.999)).rgb;c=mix(c,image*vec3(.74,.88,.96),(.31+.52*fres)*smoothstep(.1,1.6,depth));} float glint=max(0.,dot(reflect(dir,normalize(vec3(.09*waves,1.,.23*waves))),sun));
+ if(mirror>.5){vec4 projected=reflectionMatrix*vec4(p,1.);vec2 xy=projected.xy/projected.w+vec2(waves*.011,waves*.025);vec3 image=texture2D(lakeImage,clamp(xy,.001,.999)).rgb;c=mix(c,image*vec3(.74,.88,.96),(.31+.52*fres)*smoothstep(.1,1.6,depth));} float glint=max(0.,dot(reflect(dir,waterN),sun));
  c+=vec3(1.,.59,.26)*pow(glint,135.)*1.6;c*=mix(1.,shadeAt(p),.48);
  #ifdef POLAR
  float ice=1.-smoothstep(1.8,3.2,depth+grain(p.xz*.021)*2.);
  float seam=1.-smoothstep(.0,.027,abs(grain(p.xz*.009)-.5));
  c=mix(c*vec3(.33,.66,.95),vec3(.21,.43,.61)+.17*seam+.14*waves,ice);
  #endif
- c=haze(c,ray);
+ if(ripples>.5){float foam=1.-smoothstep(.1,1.2,depth+waves*.45); c+=foam*smoothstep(.35,.76,grain(p.xz*.24+seconds*.021))*vec3(.6,.78,.89);c+=vec3(.8,.93,1.)*pow(glint,355.)*.85;} c=haze(c,ray);
  `,
   );
 
+  lake.material.uniforms.passOpen = waterPass;
+  lake.material.uniforms.tubeCut = { value: cut };
   lake.material.polygonOffset = true;
   lake.material.polygonOffsetFactor = 0;
   lake.material.polygonOffsetUnits = -1;
@@ -297,8 +326,13 @@ export function landscape(scene: T.Scene) {
     1300,
   );
   let stoneCount = 0;
+  forest.name = "conifers";
+  const grove = polar ? null : deciduous(),
+    shore = shorePlants(polar);
+  let broad = 0,
+    plants = 0;
   let k = 0;
-  for (let i = 0; i < 38000 && k < 6000; i++) {
+  for (let i = 0; i < 72000; i++) {
     const x = hash(i, 1) * 840 - 420,
       z = hash(i, 2) * 840 - 420;
     const u = (x + half) / step,
@@ -316,6 +350,26 @@ export function landscape(scene: T.Scene) {
         : verts.getY(id + count + 2) * (fx + fz - 1) +
           verts.getY(id + 1) * (1 - fz) +
           verts.getY(id + count + 1) * (1 - fx);
+    if (
+      plants < shore.instanceMatrix.count &&
+      y > -0.68 &&
+      y < 1.45 &&
+      noise(x / 18, z / 18) > 0.49 &&
+      grid.attributes.normal.getY(id) > 0.84
+    ) {
+      const size = 0.72 + hash(i, 42) * 1.13;
+      obj.position.set(x, y - 0.06, z);
+      obj.scale.set(size, size * 0.82, size);
+      obj.rotation.set(0, i * 2.4, 0);
+      obj.updateMatrix();
+      shore.setMatrixAt(plants, obj.matrix);
+      shore.setColorAt(
+        plants++,
+        new T.Color(
+          polar ? 0xaaced8 : hash(i, 16) > 0.38 ? 0xb8b659 : 0x769747,
+        ),
+      );
+    }
     if (stoneCount < 1300 && y > -2.3 && y < 3.5 && hash(i, 21) < 0.22) {
       const size = 0.4 + hash(i, 25) ** 2 * 2.5;
       if (
@@ -337,15 +391,36 @@ export function landscape(scene: T.Scene) {
     }
     if (
       y < 0.3 ||
-      y > 59 ||
+      y > (polar ? 52 : 72) ||
       grid.attributes.normal.getY(id) < 0.73 ||
-      noise(x / 34, z / 34) < 0.39
+      noise(x / 34, z / 34) < 0.34
     )
       continue;
-    if (polar && hash(i, 39) > 0.32) continue;
+    if (polar && hash(i, 39) > 0.56) continue;
     const corridor = Math.abs(Math.hypot(x, z) - 245) < 57;
     const h = Math.min(corridor ? 7 - y : 14, 3 + hash(i, 5) * 8);
     if (h < 2) continue;
+    if (
+      grove &&
+      broad < grove.instanceMatrix.count &&
+      y < 35 &&
+      noise(x / 42 + 16, z / 42) > 0.58 &&
+      hash(i, 33) < 0.67
+    ) {
+      obj.position.set(x, y + h * 0.5 - 0.18, z);
+      obj.scale.set(h * 0.91, h, h * 0.91);
+      obj.rotation.set(0, i * 2.4, 0);
+      obj.updateMatrix();
+      grove.setMatrixAt(broad, obj.matrix);
+      grove.setColorAt(
+        broad++,
+        new T.Color(
+          noise(x / 63, z / 63 + 4) > 0.64 ? 0xffab68 : 0xc8ec9f,
+        ).multiplyScalar(0.64 + hash(i, 9) * 0.34),
+      );
+      continue;
+    }
+    if (k >= forest.instanceMatrix.count) continue;
     if (corridor && h > 3 && close.tree(x, y, z, h, hash(i, 6) * 6)) continue;
     const color = new T.Color().setHSL(
       0.39 + hash(i, 8) * 0.09,
@@ -363,26 +438,37 @@ export function landscape(scene: T.Scene) {
   }
   close.finish();
   forest.count = k;
+  shore.count = plants;
+  scene.add(shore);
+  if (grove) {
+    grove.count = broad;
+    scene.add(grove);
+  }
   stones.count = stoneCount;
   scene.add(forest, stones);
   const trees = foliage(forest, clock);
-  const islands = archipelago(scene, assets, forest, clock, map, (x, z, r) => {
-    let high = 0;
-    for (
-      let row = Math.floor((z - r + half) / step);
-      row <= Math.ceil((z + r + half) / step);
-      row++
-    ) {
-      for (
-        let col = Math.floor((x - r + half) / step);
-        col <= Math.ceil((x + r + half) / step);
-        col++
-      )
-        high = Math.max(high, verts.getY(row * (count + 1) + col));
-    }
-    return high;
-  });
+  const islands = polar
+    ? null
+    : archipelago(scene, assets, forest, clock, map, (x, z, r) => {
+        let high = 0;
+        for (
+          let row = Math.floor((z - r + half) / step);
+          row <= Math.ceil((z + r + half) / step);
+          row++
+        ) {
+          for (
+            let col = Math.floor((x - r + half) / step);
+            col <= Math.ceil((x + r + half) / step);
+            col++
+          )
+            high = Math.max(high, verts.getY(row * (count + 1) + col));
+        }
+        return high;
+      });
   return {
+    cut,
+    exposure,
+    waterPass,
     lighting,
     altitude(y: number) {
       const band =
@@ -393,7 +479,8 @@ export function landscape(scene: T.Scene) {
     },
     applyLandscape() {
       trees();
-      islands();
+      shore.visible = !!fx.firs.value;
+      islands?.();
       updateCliffs();
       cloud.visible = !!fx.cloudFlight.value;
     },

@@ -23,6 +23,8 @@ for (let i = 0; i < 3; i++) {
     inside = false,
     entrySpeed = 0,
     topSpeed = 0;
+  let hold = 0,
+    dropGrade = 0;
   let skim = 0,
     slowest = Infinity;
   let peak = 0,
@@ -59,6 +61,9 @@ for (let i = 0; i < 3; i++) {
     }
 
     if (i === 2) {
+      if (ride.s === ride.lip && ride.v === 0) hold += 1 / 90;
+      if (u >= 0.11 && u <= 0.17)
+        dropGrade = Math.max(dropGrade, now.p.y - at(ride.s + 1).p.y);
       const up = new Vector3(0, 1, 0).applyQuaternion(now.q);
       if (!inverted && up.y < -0.9) {
         inverted = true;
@@ -106,10 +111,11 @@ for (let i = 0; i < 3; i++) {
   }
   console.log({ i, length, seconds, min, peak, radial, turns });
   if (i === 2) {
-    console.log({ skim, slowest });
+    console.log({ skim, slowest, hold, dropGrade, flips });
+    assert(hold >= 1.59 && hold < 1.63 && dropGrade > 0.99);
     assert(skim > 120 && slowest > 190);
     assert.equal(tunnels, 2);
-    assert.equal(flips, 9);
+    assert.equal(flips, 12);
     assert.equal(arcs, 3);
     assert(length > 4200 && length < 4600);
     assert(peak > 190);

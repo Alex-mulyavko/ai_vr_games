@@ -119,7 +119,7 @@ export function steelwork(group: T.Group, path: Ride["path"]) {
     if (i % 10) continue;
     if (path.mode === 2) {
       const { loop, spiral, bank } = extreme(t);
-      if (loop || spiral || Math.abs(bank) > 0.85) continue;
+      if (p.y < 0 || loop || spiral || Math.abs(bank) > 0.85) continue;
       // Reserve room for the lower train, rings and the flared support feet.
       if (
         poses.some(({ p: other }, j) => {

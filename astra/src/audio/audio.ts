@@ -1,5 +1,8 @@
-﻿import { curtainT, tunnelMix } from "../ride/extreme";
-import { MathUtils } from "three";
+import { polar } from "../environment/biome";
+import { fx } from "../rendering/graphics";
+import { timeAt } from "../ride/extreme";
+import { iceSections, curtainT, tunnelMix } from "../ride/extreme";
+import { Vector3, Quaternion, DefaultLoadingManager, MathUtils } from "three";
 export type Mix = { wind: number; cart: number; nature: number };
 
 export function mixerControls(apply: (mix: Mix) => void) {
@@ -35,7 +38,9 @@ export function mixerControls(apply: (mix: Mix) => void) {
 // Blend the head into the tail, then wrap to the first unblended sample.
 async function recording(ctx: BaseAudioContext, file: string, gain: GainNode) {
   const response = await fetch(
-    import.meta.env.BASE_URL + "audio/" + file + ".ogg",
+    DefaultLoadingManager.resolveURL(
+      import.meta.env.BASE_URL + "audio/" + file + ".ogg",
+    ),
   );
   if (!response.ok) throw new Error(file + ": " + response.status);
   const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
@@ -83,6 +88,20 @@ export function soundscape(ctx: BaseAudioContext = new AudioContext()) {
     birds = bus(nature),
     brook = bus(nature),
     falls = bus(nature);
+
+  const direction = new Vector3(),
+    inverse = new Quaternion();
+  function spatial(source: GainNode) {
+    const pan = ctx.createPanner();
+    pan.panningModel = "equalpower";
+    pan.rolloffFactor = 0;
+    source.disconnect();
+    source.connect(pan).connect(nature);
+    return pan;
+  }
+  const cascade = spatial(falls),
+    river = spatial(brook),
+    flock = spatial(birds);
   const ready = Promise.all([
     recording(ctx, "wind", air),
     recording(ctx, "birds", birds),
@@ -101,7 +120,22 @@ export function soundscape(ctx: BaseAudioContext = new AudioContext()) {
   const echo = ctx.createDelay(),
     wet = bus(cart);
   echo.delayTime.value = 0.126;
+
   echo.connect(wet);
+  const reverb = ctx.createConvolver();
+  const impulse = ctx.createBuffer(
+    2,
+    Math.floor(ctx.sampleRate * 1.45),
+    ctx.sampleRate,
+  );
+  for (let ch = 0; ch < 2; ch++) {
+    const a = impulse.getChannelData(ch);
+    for (let j = 0; j < a.length; j++)
+      a[j] = (Math.random() * 2 - 1) * Math.exp((-6 * j) / a.length);
+  }
+  reverb.buffer = impulse;
+  const reflections = bus(cart);
+  echo.connect(reverb).connect(reflections);
   const buffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
   const data = buffer.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -121,6 +155,8 @@ export function soundscape(ctx: BaseAudioContext = new AudioContext()) {
       gain.gain.setTargetAtTime(level, ctx.currentTime, fade);
     };
   }
+  const crack = layer(0.65),
+    rumble = layer(0.8);
   const wheels = layer(1.35),
     track = layer(2);
   const motor = ctx.createOscillator(),
@@ -134,9 +170,60 @@ export function soundscape(ctx: BaseAudioContext = new AudioContext()) {
     resume: () =>
       ctx instanceof AudioContext ? ctx.resume() : Promise.resolve(),
     stop: () => master.gain.setTargetAtTime(0, ctx.currentTime, 0.025),
-    update(s: number, v: number, t: number, mode: number, y: number) {
+    update(
+      s: number,
+      v: number,
+      t: number,
+      mode: number,
+      y: number,
+      position?: Vector3,
+      orientation?: Quaternion,
+    ) {
       const now = ctx.currentTime,
         tunnel = tunnelMix(t, mode);
+
+      if (position && orientation) {
+        inverse.copy(orientation).invert();
+        function place(node: PannerNode, x: number, y: number, z: number) {
+          direction
+            .set(x, y, z)
+            .sub(position!)
+            .normalize()
+            .applyQuaternion(inverse);
+          node.positionX.setTargetAtTime(direction.x, now, 0.035);
+          node.positionY.setTargetAtTime(direction.y, now, 0.035);
+          node.positionZ.setTargetAtTime(direction.z, now, 0.035);
+        }
+        const angle = 1.675 * Math.PI * 2;
+        place(
+          cascade,
+          245 * Math.cos(angle) - 7 * Math.sin(angle),
+          12,
+          -245 * Math.sin(angle) - 7 * Math.cos(angle),
+        );
+        place(river, position.x * 0.77, -1, position.z * 0.77);
+        place(flock, 160 * Math.cos(t * 13), 85, -160 * Math.sin(t * 13));
+      }
+      const room = iceSections[mode].findIndex(([a, b]) => t >= a && t <= b);
+      reflections.gain.setTargetAtTime(
+        tunnel * (room >= 0 && room % 3 === 0 ? 0.57 : 0.28),
+        now,
+        0.17,
+      );
+
+      if (polar && mode === 2 && fx.debris.value) {
+        const pulse = (u: number, width: number) =>
+          Math.exp(-Math.abs(t - timeAt(u)) / width);
+        crack(
+          1750,
+          0.32 * pulse(0.39, 0.0012) + 0.09 * pulse(0.533, 0.005),
+          0.018,
+        );
+        rumble(110, 0.5 * pulse(0.914, 0.014) + 0.17 * pulse(0.392, 0.002));
+      } else {
+        crack(1750, 0);
+        rumble(110, 0);
+      }
       const low = 1 - MathUtils.smoothstep(y, 8, 87);
       const lift = t < (mode === 2 ? 0.038 : 0.17),
         spacing = lift ? 0.75 : 4.8;
@@ -160,7 +247,7 @@ export function soundscape(ctx: BaseAudioContext = new AudioContext()) {
         0.18,
       );
       wet.gain.setTargetAtTime(0.27 * tunnel, now, 0.09);
-      wheels(92 + v * 3.4, 0.098 + 0.0016 * v);
+      wheels(92 + v * 3.4, Math.min(1, v / 2) * (0.098 + 0.0016 * v));
       track(lift ? 670 : 345, hit ? 0.098 : 0.012, hit ? 0.012 : 0.055);
       motor.frequency.setTargetAtTime(58 + v * 1.85, now, 0.13);
       motorGain.gain.setTargetAtTime(
